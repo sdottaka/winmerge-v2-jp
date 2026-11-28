@@ -35,5 +35,5 @@
 	path = Externals/7zip
 	url = https://github.com/WinMerge/7zip
 [submodule "Docs/Manual"]
-	url = ../winmerge-manual
 	path = Docs/Manual
+	url=https://github.com/WinMerge/winmerge-manual
