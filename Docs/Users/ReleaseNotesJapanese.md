@@ -1,19 +1,68 @@
-# WinMerge 2.16.60 リリースノート
+# WinMerge 2.16.60.2 リリースノート
 
 - [このリリースについて](#about-this-release)
+- [2.16.60.2 の更新内容](#what-is-new-in-216602)
 - [2.16.60 の更新内容](#what-is-new-in-21660)
 - [2.16.59 Beta の更新内容](#what-is-new-in-21659-beta)
 - [既知の問題](#known-issues)
 
-2026年10月
+2026年11月
 
 ## このリリースについて
 
-WinMerge の 2.16.60 安定版リリースです。  
-このリリースは、以前の WinMerge 安定版リリースに代わる推奨リリースです。
+WinMerge の 2.16.60.2 安定版リリースです。
 
-不具合は https://github.com/WinMerge/winmerge/issues で報告してください。  
+このリリースには、WinMerge 2.16.60 以降の不具合修正と翻訳の更新が含まれています。
+
+不具合は https://github.com/WinMerge/winmerge/issues で報告してください。
 日本語での報告は、https://sourceforge.net/p/winmerge-v2-jp/tickets/ でお願いします。
+
+## 2.16.60.2 の更新内容
+
+### ファイル比較
+
+* 不具合修正: 「次を検索」または「前を検索」を実行したとき、位置ペインの表示が更新されない問題を修正した。([#3744](https://github.com/WinMerge/winmerge/issues/3744))
+
+* 不具合修正: 次のファイルダイアログで「いいえ」と「今後確認しない」を選択すると、Ctrl+F7 および Ctrl+F8 が機能しなくなる問題を修正した。([#3745](https://github.com/WinMerge/winmerge/issues/3745))
+
+* 置換ダイアログのラベルの幅を拡張した。([#3747](https://github.com/WinMerge/winmerge/issues/3747))
+
+* 不具合修正: 「移動」ダイアログでは、ステータスバーに表示される差異番号と同じように、無視された差異を除いた差異番号を使用するようにした。([#3754](https://github.com/WinMerge/winmerge/issues/3754))
+
+* 不具合修正: 「選択されたファイルは一致しています」メッセージボックス表示時、ハングしてしまうことがある問題を修正した。([#3780](https://github.com/WinMerge/winmerge/issues/3780), [PR #3781](https://github.com/WinMerge/winmerge/pull/3781))
+
+* 不具合修正: 最後の行に改行がないファイルにフィルター式を含むプラグインパイプラインを適用した場合、最終行の差異が誤って無視されることがある問題を修正した。([PR #3794](https://github.com/WinMerge/winmerge/pull/3794))
+
+* 不具合修正: 折り返し表示された比較ペインのサイズを変更したとき、テキストが正しく更新されない問題を修正した。([PR #3798](https://github.com/WinMerge/winmerge/pull/3798))
+
+### ファイルまたはフォルダーの選択ダイアログ
+
+* 不具合修正: 「開く」ビューのパスコンボボックスで、オートコンプリートの初期化中に再びフォーカスを受け取るとクラッシュする問題を修正した。([PR #3749](https://github.com/WinMerge/winmerge/pull/3749))
+
+### オプションダイアログ
+
+* 不具合修正: [エディター/シンタックス] オプションダイアログで「デフォルト」ボタンが表示されない問題を修正した。([PR #3756](https://github.com/WinMerge/winmerge/pull/3756))
+
+### アーカイブサポート
+
+* 7-Zip を 26.06 に更新した。
+
+### 翻訳
+
+* 翻訳を更新した:
+  * Brazilian
+  * Hungarian (PR #3760)
+  * Polish (PR #3732)
+
+### マニュアル
+
+* 対応する各言語の未翻訳のマニュアルカタログを追加した。([PR #3740](https://github.com/WinMerge/winmerge/pull/3740))
+
+* マニュアルを独立したサブモジュールに移動した。([PR #3746](https://github.com/WinMerge/winmerge/pull/3746))
+
+### 内部処理
+
+* 不具合修正: MergeDocDiffSync.cpp でコンパイルエラー C2672 が発生する問題を修正した。([#3793](https://github.com/WinMerge/winmerge/issues/3793))
 
 ## 2.16.60 の更新内容
 

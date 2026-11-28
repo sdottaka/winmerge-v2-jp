@@ -2,6 +2,64 @@
 title: 変更履歴
 ---
 
+### 2026/11/29 2.16.60-jp-3
+
+#### 全般
+
+* 不具合修正: ヘッダーバーのメニュー「フルパスをコピー」や「ファイル名をコピー」で、カスタムキャプションではなく実際のパスを使用するようにした。([PR #3791](https://github.com/WinMerge/winmerge/pull/3791))
+
+* 不具合修正: カスタムキャプションが設定されている場合でも、実際のパスに基づいて「ファイル名をコピー」を使用できるようにした。([PR #3795](https://github.com/WinMerge/winmerge/pull/3795))
+
+* ステータスバーの各ペインの幅を自動調整する機能を追加した。([PR #3753](https://github.com/WinMerge/winmerge/pull/3753))
+
+#### ファイル比較
+
+* 不具合修正: 「次を検索」または「前を検索」を実行したとき、位置ペインの表示が更新されない問題を修正した。([#3744](https://github.com/WinMerge/winmerge/issues/3744))
+
+* 不具合修正: 次のファイルダイアログで「いいえ」と「今後確認しない」を選択すると、Ctrl+F7 および Ctrl+F8 が機能しなくなる問題を修正した。([#3745](https://github.com/WinMerge/winmerge/issues/3745))
+
+* 置換ダイアログのラベルの幅を拡張した。([#3747](https://github.com/WinMerge/winmerge/issues/3747))
+
+* 不具合修正: 「移動」ダイアログでは、ステータスバーに表示される差異番号と同じように、無視された差異を除いた差異番号を使用するようにした。([#3754](https://github.com/WinMerge/winmerge/issues/3754))
+
+* 不具合修正: 「選択されたファイルは一致しています」メッセージボックス表示時、ハングしてしまうことがある問題を修正した。([#3780](https://github.com/WinMerge/winmerge/issues/3780), [PR #3781](https://github.com/WinMerge/winmerge/pull/3781))
+
+* 不具合修正: 最後の行に改行がないファイルにフィルター式を含むプラグインパイプラインを適用した場合、最終行の差異が誤って無視されることがある問題を修正した。([PR #3794](https://github.com/WinMerge/winmerge/pull/3794))
+
+* 不具合修正: 折り返し表示された比較ペインのサイズを変更したとき、テキストが正しく更新されない問題を修正した。([PR #3798](https://github.com/WinMerge/winmerge/pull/3798))
+
+* ステータスバーからシンタックスハイライトの言語を選択できるようにした。([PR #3674](https://github.com/WinMerge/winmerge/pull/3674))
+
+* COBOL（自由形式）のシンタックスハイライトに対応した。([PR #3787](https://github.com/WinMerge/winmerge/pull/3787))
+
+* XML または HTML ファイルで宣言された文字コードが、ファイルの実際のバイト列と整合する場合にのみ、その文字コードを使用するようにした。([PR #3800](https://github.com/WinMerge/winmerge/pull/3800))
+
+* ステータスバーで、コードページ 1200 を UTF-16LE と表示するようにした。([PR #3801](https://github.com/WinMerge/winmerge/pull/3801))
+
+#### ファイルまたはフォルダーの選択ダイアログ
+
+* 不具合修正: 「開く」ビューのパスコンボボックスで、オートコンプリートの初期化中に再びフォーカスを受け取るとクラッシュする問題を修正した。([PR #3749](https://github.com/WinMerge/winmerge/pull/3749))
+
+#### オプションダイアログ
+
+* 不具合修正: [エディター/シンタックス] オプションダイアログで「デフォルト」ボタンが表示されない問題を修正した。([PR #3756](https://github.com/WinMerge/winmerge/pull/3756))
+
+#### アーカイブサポート
+
+* 7-Zip を 26.06 に更新した。
+
+#### マニュアル
+
+* 対応する各言語の未翻訳のマニュアルカタログを追加した。([PR #3740](https://github.com/WinMerge/winmerge/pull/3740))
+
+* マニュアルを独立したサブモジュールに移動した。([PR #3746](https://github.com/WinMerge/winmerge/pull/3746))
+
+#### 内部処理
+
+* 不具合修正: MergeDocDiffSync.cpp でコンパイルエラー C2672 が発生する問題を修正した。([#3793](https://github.com/WinMerge/winmerge/issues/3793))
+
+* ローカライズされた ReadMe ファイルの翻訳状況をバイナリ形式で報告するようにした。([#3785](https://github.com/WinMerge/winmerge/pull/3785))
+
 ### 2026/10/27 2.16.60-jp-1
 
 #### 全般
