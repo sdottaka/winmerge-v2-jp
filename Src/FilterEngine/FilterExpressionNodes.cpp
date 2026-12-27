@@ -126,13 +126,19 @@ static bool regexMatch(const std::string& str, const Poco::RegularExpression& re
 	}
 }
 
+// Helper to get substitution options ($0-$9 in the replacement are kept as is when literalReplacement is true)
+static inline int getSubstOptions(bool literalReplacement)
+{
+	return Poco::RegularExpression::RE_GLOBAL | (literalReplacement ? Poco::RegularExpression::RE_NO_VARS : 0);
+}
+
 // Helper to perform regex substitution
-static bool regexSubst(std::string& str, const std::string& pattern, const std::string& replacement, bool caseSensitive)
+static bool regexSubst(std::string& str, const std::string& pattern, const std::string& replacement, bool caseSensitive, bool literalReplacement = false)
 {
 	try
 	{
 		Poco::RegularExpression regex(pattern, getRegexFlags(caseSensitive));
-		regex.subst(str, replacement, Poco::RegularExpression::RE_GLOBAL);
+		regex.subst(str, replacement, getSubstOptions(literalReplacement));
 		return true;
 	}
 	catch (const Poco::RegularExpressionException&)
@@ -142,11 +148,11 @@ static bool regexSubst(std::string& str, const std::string& pattern, const std::
 }
 
 // Helper to perform regex substitution with precompiled regex
-static bool regexSubst(std::string& str, const Poco::RegularExpression& regex, const std::string& replacement)
+static bool regexSubst(std::string& str, const Poco::RegularExpression& regex, const std::string& replacement, bool literalReplacement = false)
 {
 	try
 	{
-		regex.subst(str, replacement, Poco::RegularExpression::RE_GLOBAL);
+		regex.subst(str, replacement, getSubstOptions(literalReplacement));
 		return true;
 	}
 	catch (const Poco::RegularExpressionException&)
@@ -1228,8 +1234,9 @@ static auto UnpackerField(int, const FilterEvalContext& ectxt) -> ValueType
 		return std::monostate{};
 	PackingInfo* pInfoUnpacker = nullptr;
 	PrediffingInfo* pInfoPrediffer = nullptr;
+	AligningInfo* pInfoAligner = nullptr;
 	String filteredFilenames = ectxt.expr->ctxt->GetFilteredFilenames(*ectxt.di);
-	const_cast<CDiffContext*>(ectxt.expr->ctxt)->FetchPluginInfos(filteredFilenames, &pInfoUnpacker, &pInfoPrediffer);
+	const_cast<CDiffContext*>(ectxt.expr->ctxt)->FetchPluginInfos(filteredFilenames, &pInfoUnpacker, &pInfoPrediffer, &pInfoAligner);
 	return pInfoUnpacker ? ucr::toUTF8(pInfoUnpacker->GetPluginPipeline()) : std::string("");
 }
 
@@ -1239,9 +1246,22 @@ static auto PredifferField(int, const FilterEvalContext& ectxt) -> ValueType
 		return std::monostate{};
 	PackingInfo* pInfoUnpacker = nullptr;
 	PrediffingInfo* pInfoPrediffer = nullptr;
+	AligningInfo* pInfoAligner = nullptr;
 	String filteredFilenames = ectxt.expr->ctxt->GetFilteredFilenames(*ectxt.di);
-	const_cast<CDiffContext*>(ectxt.expr->ctxt)->FetchPluginInfos(filteredFilenames, &pInfoUnpacker, &pInfoPrediffer);
+	const_cast<CDiffContext*>(ectxt.expr->ctxt)->FetchPluginInfos(filteredFilenames, &pInfoUnpacker, &pInfoPrediffer, &pInfoAligner);
 	return pInfoPrediffer ? ucr::toUTF8(pInfoPrediffer->GetPluginPipeline()) : std::string("");
+}
+
+static auto AlignerField(int, const FilterEvalContext& ectxt) -> ValueType
+{
+	if (ectxt.di->diffcode.isDirectory())
+		return std::monostate{};
+	PackingInfo* pInfoUnpacker = nullptr;
+	PrediffingInfo* pInfoPrediffer = nullptr;
+	AligningInfo* pInfoAligner = nullptr;
+	String filteredFilenames = ectxt.expr->ctxt->GetFilteredFilenames(*ectxt.di);
+	const_cast<CDiffContext*>(ectxt.expr->ctxt)->FetchPluginInfos(filteredFilenames, &pInfoUnpacker, &pInfoPrediffer, &pInfoAligner);
+	return pInfoAligner ? ucr::toUTF8(pInfoAligner->GetPluginPipeline()) : std::string("");
 }
 
 static auto LineField(int index, const FilterEvalContext& ectxt) -> ValueType
@@ -1530,6 +1550,7 @@ struct FieldInfo
 // Compile-time constant array - zero runtime initialization cost
 static constexpr FieldInfo fieldTable[] = {
 	// name, funcForDir, funcForLine, allowPrefix, forceGlobalSide
+	{"aligner", AlignerField, nullptr, false, true},
 	{"attributes", AttributesField, nullptr, true, false},
 	{"attrstr", AttrStrField, nullptr, true, false},
 	{"basename", BaseNameField, nullptr, true, false},
@@ -1974,13 +1995,13 @@ static auto ReplaceFunc(const FilterEvalContext& ectxt, std::vector<ExprNode*>* 
 
 			if (fromRegex)
 			{
-				if (!regexSubst(result, **fromRegex, *to))
+				if (!regexSubst(result, **fromRegex, *to, true))
 					return std::monostate{};
 			}
 			else if (from && !from->empty())
 			{
 				std::string pattern = escapeRegex(*from);
-				if (!regexSubst(result, pattern, *to, ectxt.expr->caseSensitive))
+				if (!regexSubst(result, pattern, *to, ectxt.expr->caseSensitive, true))
 					return std::monostate{};
 			}
 			else
@@ -2079,7 +2100,7 @@ static auto ReplaceWithListFunc(const FilterEvalContext& ectxt, std::vector<Expr
 					{
 						if (auto replacement = std::get_if<std::string>(&(*arrayVal)->at(1).value))
 						{
-							(*regex)->subst(result, *replacement, Poco::RegularExpression::RE_GLOBAL);
+							(*regex)->subst(result, *replacement, getSubstOptions(true));
 						}
 					}
 				}

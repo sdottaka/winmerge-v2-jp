@@ -28,6 +28,7 @@ Inactive/past developers:
 Localization:
 * Arabic:
   Downzen team <https://downzen.com>
+  jssrom
 
 * Azerbaijani
   Jamal Ali
@@ -62,6 +63,7 @@ Localization:
   SiderealArt <admin at siderealart.me>
   abc0922001
   love80312
+  mountaa
 
 * Corsican:
   Patriccollu di Santa Maria è Sichè
@@ -213,6 +215,7 @@ Localization:
   borjafg
   Mauricio Gracia Gutierrez
   P0rsche-911
+  mountaa
 
 * Swedish:
   Hans Eriksson <hans.ericson@bredband.net>
@@ -324,6 +327,7 @@ Other Contributors (code, ideas, testing..):
 * Gaurav Pasi
 * Ikkoru
 * regular-hopper-user
+* Claniel
 
 WinMerge includes code from:
 * Jared Breland <jbreland@legroom.net> (Installer's modpath script)

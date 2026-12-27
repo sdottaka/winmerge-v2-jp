@@ -195,6 +195,8 @@ inline const String OPT_CLR_SELECTED_WORDDIFF_DELETED {_T("Settings/SelectedWord
 inline const String OPT_CLR_SELECTED_WORDDIFF_TEXT {_T("Settings/SelectedWordDifferenceTextColor"s)};
 // Whether to use default (theme) text colors
 inline const String OPT_CLR_DEFAULT_TEXT_COLORING {_T("Settings/DefaultTextColoring"s)};
+// Ghost line drawing style (0: none, 1: hatch)
+inline const String OPT_DELETED_LINE_STYLE {_T("Settings/DeletedLineStyle"s)};
 
 // DirCompare Color options
 // The item equal background color
@@ -333,12 +335,14 @@ inline const String OPT_PATCHCREATOR_CONTEXT_LINES {_T("PatchCreator/ContextLine
 inline const String OPT_PATCHCREATOR_OPEN_TO_EDITOR {_T("PatchCreator/OpenToEditor"s)};
 inline const String OPT_PATCHCREATOR_INCLUDE_CMD_LINE {_T("PatchCreator/IncludeCmdLine"s)};
 inline const String OPT_PATCHCREATOR_COPY_TO_CLIPBOARD {_T("PatchCreator/CopyToClipboard"s)};
+inline const String OPT_PATCHCREATOR_APPEND_FILE {_T("PatchCreator/AppendFile"s)};
 
 // Plugins
 inline const String OPT_PLUGINS_ENABLED {_T("Settings/PluginsEnabled"s)};
 inline const String OPT_PLUGINS_CUSTOM_SETTINGS_LIST {_T("Settings/PluginsCustomSettingsList"s)};
 inline const String OPT_PLUGINS_UNPACKER_MODE {_T("Settings/UnpackerMode"s)};
 inline const String OPT_PLUGINS_PREDIFFER_MODE {_T("Settings/PredifferMode"s)};
+inline const String OPT_PLUGINS_ALIGNER_MODE {_T("Settings/AlignerMode"s)};
 inline const String OPT_PLUGINS_UNPACK_DONT_CHECK_EXTENSION {_T("Plugins/UnpackDontCheckExtension"s)};
 inline const String OPT_PLUGINS_OPEN_IN_SAME_FRAME_TYPE {_T("Plugins/OpenInSameFrameType"s)};
 

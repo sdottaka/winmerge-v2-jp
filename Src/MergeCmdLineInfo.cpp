@@ -237,6 +237,25 @@ void MergeCmdLineInfo::ParseWinMergeCmdLine(const tchar_t *q)
 			// -or "reportfilename"
 			q = EatParam(q, m_sReportFile);
 		}
+		else if (param == _T("log"))
+		{
+			// -log "logfilename" - write Logger output to a file
+			q = EatParam(q, m_sLogFile);
+		}
+		else if (param == _T("loglevel"))
+		{
+			// -loglevel error|warn|info - minimum severity written by Logger
+			q = EatParam(q, param);
+			param = strutils::makelower(param);
+			if (param == _T("error"))
+				m_nLogLevel = 3;
+			else if (param == _T("warn"))
+				m_nLogLevel = 2;
+			else if (param == _T("info"))
+				m_nLogLevel = 1;
+			else
+				m_sErrorMessages.emplace_back(_T("Unknown log level '") + param + _T("' specified"));
+		}
 		else if (param == _T("dl"))
 		{
 			// -dl "desc" - description for left file
@@ -261,6 +280,11 @@ void MergeCmdLineInfo::ParseWinMergeCmdLine(const tchar_t *q)
 		{
 			// -f "mask" - file filter mask ("*.h *.cpp")
 			q = EatParam(q, m_sFileFilter);
+		}
+		else if (param == _T("displayfilter") || param == _T("fd"))
+		{
+			// -displayfilter "expr" or -fd "expr" - display filter expression
+			q = EatParam(q, m_sDisplayFilter);
 		}
 		else if (param == _T("t"))
 		{
@@ -425,7 +449,12 @@ void MergeCmdLineInfo::ParseWinMergeCmdLine(const tchar_t *q)
 		else if (param == _T("prediffer"))
 		{
 			// Get prediffer if specified (otherwise prediffer will be blank, which is default)
-			q = EatParam(q, m_sPreDiffer);
+			q = EatParam(q, m_sPrediffer);
+		}
+		else if (param == _T("aligner"))
+		{
+			// Get aligner if specified (otherwise aligner will be blank, which is default)
+			q = EatParam(q, m_sAligner);
 		}
 		else if (param == _T("wl"))
 		{

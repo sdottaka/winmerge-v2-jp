@@ -204,7 +204,7 @@ void CDirDoc::InitCompare(const PathContext & paths, bool bRecursive, CTempPathC
 			m_pTempPathContext->m_strRoot[nIndex] = m_pCtxt->GetNormalizedPath(nIndex);
 	}
 
-	MergeLogger::LogComparisonStart(paths, m_strDesc, nullptr, nullptr);
+	MergeLogger::LogComparisonStart(paths, m_strDesc, nullptr, nullptr, nullptr);
 }
 
 
@@ -791,7 +791,13 @@ BOOL CDirDoc::SaveModified()
 	{
 		int ans = I18n::MessageBox(IDS_CONFIRM_CLOSE_WINDOW_LONG_COMPARISON, MB_YESNO | MB_ICONWARNING | MB_DONT_ASK_AGAIN);
 		if (ans == IDNO)
+		{
+			// Allow the user to cancel closing once, but do not remember No.
+			CMessageBoxDialog dlg(nullptr, IDS_CONFIRM_CLOSE_WINDOW_LONG_COMPARISON, 0, 0, IDS_CONFIRM_CLOSE_WINDOW_LONG_COMPARISON);
+			if (dlg.GetFormerResult() == IDNO)
+				dlg.SetFormerResult(-1);
 			return FALSE;
+		}
 	}
 
 	return CDocument::SaveModified();
@@ -917,7 +923,7 @@ void CDirDoc::SetTitle(LPCTSTR lpszTitle)
  */
 CString CDirDoc::GetTooltipString() const
 {
-	return MergeTextFormatter::GetTooltipString(m_pCtxt->GetNormalizedPaths(), m_strDesc, nullptr, nullptr).c_str();
+	return MergeTextFormatter::GetTooltipString(m_pCtxt->GetNormalizedPaths(), m_strDesc, nullptr, nullptr, nullptr).c_str();
 }
 
 /**

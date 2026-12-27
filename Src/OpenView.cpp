@@ -44,6 +44,7 @@
 #include "ClipboardHistory.h"
 #include "ClipboardHistoryMenu.h"
 #include "PluginMenu.h"
+#include "RoundedRectWithShadow.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -75,9 +76,11 @@ BEGIN_MESSAGE_MAP(COpenView, CFormView)
 	ON_BN_CLICKED(IDC_SWAP02_BUTTON, (OnSwapButton<IDC_PATH0_COMBO, IDC_PATH2_COMBO>))
 	ON_CONTROL_RANGE(CBN_SELCHANGE, IDC_PATH0_COMBO, IDC_PATH2_COMBO, OnSelchangePathCombo)
 	ON_CONTROL_RANGE(CBN_EDITCHANGE, IDC_PATH0_COMBO, IDC_PATH2_COMBO, OnEditEvent)
-	ON_CONTROL_RANGE(BN_CLICKED, IDC_SELECT_UNPACKER, IDC_SELECT_PREDIFFER, OnSelectPlugin)
-	ON_CONTROL_RANGE(CBN_SELCHANGE, IDC_UNPACKER_COMBO, IDC_PREDIFFER_COMBO, OnSelchangePlugin)
-	ON_CONTROL_RANGE(CBN_EDITCHANGE, IDC_UNPACKER_COMBO, IDC_PREDIFFER_COMBO, OnSelchangePlugin)
+	ON_NOTIFY(TCN_SELCHANGE, IDC_FILE_PLUGINS_TAB, OnTabSelchange)
+	ON_NOTIFY(TCN_SELCHANGE, IDC_COMPARE_TYPE_TAB, OnCompareTypeTabSelchange)
+	ON_CONTROL_RANGE(BN_CLICKED, IDC_SELECT_UNPACKER, IDC_SELECT_ALIGNER, OnSelectPlugin)
+	ON_CONTROL_RANGE(CBN_SELCHANGE, IDC_UNPACKER_COMBO, IDC_ALIGNER_COMBO, OnSelchangePlugin)
+	ON_CONTROL_RANGE(CBN_EDITCHANGE, IDC_UNPACKER_COMBO, IDC_ALIGNER_COMBO, OnSelchangePlugin)
 	ON_CBN_SELENDCANCEL(IDC_PATH0_COMBO, UpdateButtonStates)
 	ON_CBN_SELENDCANCEL(IDC_PATH1_COMBO, UpdateButtonStates)
 	ON_CBN_SELENDCANCEL(IDC_PATH2_COMBO, UpdateButtonStates)
@@ -130,13 +133,11 @@ BEGIN_MESSAGE_MAP(COpenView, CFormView)
 	ON_COMMAND_RANGE(ID_OPEN_WITH_UNPACKER, ID_OPEN_WITH_UNPACKER, OnCompare)
 	ON_MESSAGE(WM_USER + 1, OnUpdateStatus)
 	ON_WM_PAINT()
-	ON_WM_THEMECHANGED()
 	ON_WM_SETTINGCHANGE()
 	ON_WM_LBUTTONUP()
 	ON_WM_MOUSEMOVE()
 	ON_WM_WINDOWPOSCHANGING()
 	ON_WM_WINDOWPOSCHANGED()
-	ON_WM_NCHITTEST()
 	ON_WM_DESTROY()
 	ON_WM_SIZE()
 	ON_BN_CLICKED(IDC_RECENT_COMPARES_SHOW, OnRecentComparesShow)
@@ -169,7 +170,6 @@ COpenView::COpenView()
 	, m_bIgnoreLineBreaks(false)
 	, m_nCompareMethod(0)
 	, m_nLastDropDownButton(0)
-	, m_hTheme(nullptr)
 	, m_bRecentComparesShown(false)
 	, m_nRecentComparesHeight(0)
 {
@@ -193,6 +193,8 @@ void COpenView::DoDataExchange(CDataExchange* pDX)
 	DDX_Control(pDX, IDC_PATH2_COMBO, m_ctlPath[2]);
 	DDX_Control(pDX, IDC_UNPACKER_COMBO, m_ctlUnpackerPipeline);
 	DDX_Control(pDX, IDC_PREDIFFER_COMBO, m_ctlPredifferPipeline);
+	DDX_Control(pDX, IDC_ALIGNER_COMBO, m_ctlAlignerPipeline);
+	DDX_Control(pDX, IDC_COMPARE_TYPE_TAB, m_ctlCompareTypeTab);
 	DDX_Control(pDX, IDC_RECENT_COMPARES_LIST, m_ctlRecentCompares);
 	DDX_CBStringExact(pDX, IDC_PATH0_COMBO, m_strPath[0]);
 	DDX_CBStringExact(pDX, IDC_PATH1_COMBO, m_strPath[1]);
@@ -204,6 +206,10 @@ void COpenView::DoDataExchange(CDataExchange* pDX)
 	DDX_CBStringExact(pDX, IDC_EXT_COMBO, m_strExt);
 	DDX_CBStringExact(pDX, IDC_UNPACKER_COMBO, m_strUnpackerPipeline);
 	DDX_CBStringExact(pDX, IDC_PREDIFFER_COMBO, m_strPredifferPipeline);
+	DDX_CBStringExact(pDX, IDC_ALIGNER_COMBO, m_strAlignerPipeline);
+	DDX_Control(pDX, IDC_FILES_DIRS_GROUP4, m_ctlTransLabel[0]);
+	DDX_Control(pDX, IDC_FILES_DIRS_GROUP5, m_ctlTransLabel[1]);
+	DDX_Control(pDX, IDC_FILES_DIRS_GROUP6, m_ctlTransLabel[2]);
 	//}}AFX_DATA_MAP
 }
 
@@ -267,18 +273,7 @@ void COpenView::OnInitialUpdate()
 	const bool bShowRecentCompares = GetOptionsMgr()->GetBool(OPT_SHOW_RECENT_COMPARES);
 	CheckDlgButton(IDC_RECENT_COMPARES_SHOW, bShowRecentCompares ? BST_CHECKED : BST_UNCHECKED);
 
-	m_constraint.InitializeCurrentSize(this);
-	m_constraint.InitializeSpecificSize(this, m_sizeOrig.cx, m_sizeOrig.cy);
-	m_constraint.SetMaxSizePixels(-1, m_sizeOrig.cy);
-	m_constraint.SetScrollScale(this, 1.0, 1.0);
-	m_constraint.SetSizeGrip(prdlg::CMoveConstraint::SG_NONE);
-	m_constraint.DisallowHeightGrowth();
-	//m_constraint.SubclassWnd(); // install subclassing
-
 	ShowRecentCompares(bShowRecentCompares);
-
-	m_constraint.LoadPosition(_T("ResizeableDialogs"), _T("OpenView"), false); // persist size via registry
-	m_constraint.UpdateSizes();
 
 	COpenDoc* pDoc = GetDocument();
 	pDoc->SetTitle(_("Select Files or Folders").c_str());
@@ -288,6 +283,7 @@ void COpenView::OnInitialUpdate()
 	m_strExt = pDoc->m_strExt;
 	m_strUnpackerPipeline = pDoc->m_strUnpackerPipeline;
 	m_strPredifferPipeline = pDoc->m_strPredifferPipeline;
+	m_strAlignerPipeline = pDoc->m_strAlignerPipeline;
 	m_dwFlags[0] = pDoc->m_dwFlags[0];
 	m_dwFlags[1] = pDoc->m_dwFlags[1];
 	m_dwFlags[2] = pDoc->m_dwFlags[2];
@@ -297,6 +293,7 @@ void COpenView::OnInitialUpdate()
 	m_ctlPath[2].SetFileControlStates(true);
 	m_ctlUnpackerPipeline.SetFileControlStates(true);
 	m_ctlPredifferPipeline.SetFileControlStates(true);
+	m_ctlAlignerPipeline.SetFileControlStates(true);
 
 	for (int file = 0; file < m_files.GetSize(); file++)
 	{
@@ -312,6 +309,7 @@ void COpenView::OnInitialUpdate()
 
 	m_ctlUnpackerPipeline.SetWindowText(m_strUnpackerPipeline.c_str());
 	m_ctlPredifferPipeline.SetWindowText(m_strPredifferPipeline.c_str());
+	m_ctlAlignerPipeline.SetWindowText(m_strAlignerPipeline.c_str());
 
 	bool bDoUpdateData = true;
 	for (auto& strPath : m_strPath)
@@ -320,6 +318,24 @@ void COpenView::OnInitialUpdate()
 			bDoUpdateData = false;
 	}
 	UpdateData(bDoUpdateData);
+
+	CTabCtrl* pCompareTab = static_cast<CTabCtrl*>(GetDlgItem(IDC_COMPARE_TYPE_TAB));
+	if (pCompareTab && pCompareTab->GetItemCount() == 0)
+	{
+		for (const auto& str : { _("Auto"), _("&Text"), _("T&able"), _("&Binary"), _("&Image"), _("&Webpage"), _("&Folder"), _("A&rchive") })
+			pCompareTab->InsertItem(pCompareTab->GetItemCount(),
+				strutils::strip_hot_key(str).c_str());
+	}
+	SetCompareTypeTabFromWindowType(GetDocument()->m_nWindowType);
+
+	CTabCtrl* pTab = static_cast<CTabCtrl*>(GetDlgItem(IDC_FILE_PLUGINS_TAB));
+	if (pTab && pTab->GetItemCount() == 0)
+	{
+		pTab->InsertItem(0, _("Unpacker").c_str());
+		pTab->InsertItem(1, _("Prediffer").c_str());
+		pTab->InsertItem(2, _("Aligner").c_str());
+		pTab->SetCurSel(0);
+	}
 
 	auto* pGlobalFileFilter = theApp.GetGlobalFileFilter();
 	String filterNameOrMask = pGlobalFileFilter->GetMaskOrExpression();
@@ -388,6 +404,24 @@ void COpenView::OnInitialUpdate()
 			};
 		m_ctlPredifferPipelineEdit.Validate();
 		m_ctlPredifferPipelineEdit.SetCueBanner(strutils::format_string1(_("e.g. %1"), _T("le:toUpper(Line)|IgnoreLeadingLineNumbers")).c_str());
+	}
+
+	if (m_ctlAlignerPipeline.GetEditCtrl()->GetSafeHwnd())
+	{
+		m_ctlAlignerPipelineEdit.SubclassWindow(m_ctlAlignerPipeline.GetEditCtrl()->m_hWnd);
+		m_ctlAlignerPipelineEdit.m_validator = [this](const CString& text, CString& error) -> bool
+			{
+				if (text.IsEmpty())
+					return true;
+				String pipeline = text;
+				auto pPluginPipeline = std::make_unique<AligningInfo>(pipeline);
+				String errorMessage;
+				bool result = pPluginPipeline->Validate(errorMessage);
+				error = errorMessage.c_str();
+				return result;
+			};
+		m_ctlAlignerPipelineEdit.Validate();
+		m_ctlAlignerPipelineEdit.SetCueBanner(strutils::format_string1(_("e.g. %1"), _T("le:toUpper(Line)|IgnoreLeadingLineNumbers")).c_str());
 	}
 
 	if (!GetOptionsMgr()->GetBool(OPT_VERIFY_OPEN_PATHS))
@@ -470,23 +504,6 @@ void COpenView::OnPaint()
 	if (!DarkMode::isExperimentalActive())
 		dc.PatBlt(rcImage.Width(), 0, rc.Width() - rcImage.Width(), rcImage.Height(), PATCOPY);
 
-	// Draw the resize gripper in the Lower Right corner.
-	CRect rcGrip = rc;
-	rcGrip.left = rc.right - GetSystemMetrics(SM_CXVSCROLL);
-	rcGrip.top = rc.bottom - GetSystemMetrics(SM_CYHSCROLL);
-	if (IsVista_OrGreater() && m_hTheme == nullptr && IsThemeActive())
-	{
-		m_hTheme = OpenThemeData(m_hWnd, WC_SCROLLBAR);
-	}
-	if (m_hTheme != nullptr)
-	{
-		DrawThemeBackground(m_hTheme, dc.m_hDC, SBP_SIZEBOX, 0, &rcGrip, nullptr);
-	}
-	else
-	{
-		dc.DrawFrameControl(&rcGrip, DFC_SCROLL, DFCS_SCROLLSIZEGRIP);
-	}
-
 	// Draw a line to separate the Status Line
 	CPen newPen(PS_SOLID, 1, RGB(208, 208, 208));	// a very light gray
 	CPen* oldpen = (CPen*)dc.SelectObject(&newPen);
@@ -499,20 +516,6 @@ void COpenView::OnPaint()
 	dc.SelectObject(oldpen);
 
 	__super::OnPaint();
-}
-
-LRESULT COpenView::OnThemeChanged()
-{
-	if (m_hTheme != nullptr)
-	{
-		CloseThemeData(m_hTheme);
-		m_hTheme = nullptr;
-	}
-	if (m_hTheme == nullptr && IsThemeActive())
-	{
-		m_hTheme = OpenThemeData(m_hWnd, WC_SCROLLBAR);
-	}
-	return 0;
 }
 
 void COpenView::OnSettingChange(UINT uFlags, LPCTSTR lpszSection)
@@ -628,7 +631,7 @@ void COpenView::OnWindowPosChanging(WINDOWPOS* lpwndpos)
 			}
 			else if (pFrameWnd->IsZoomed())
 			{
-				lpwndpos->cx = m_totalLog.cx;
+				lpwndpos->cx = rc.Width() * 2 / 3;
 				lpwndpos->y = (rc.bottom - lpwndpos->cy) / 2;
 				if (lpwndpos->y < 0)
 					lpwndpos->y = 0;
@@ -648,11 +651,9 @@ void COpenView::OnWindowPosChanged(WINDOWPOS* lpwndpos)
 {
 	if (lpwndpos->flags & SWP_FRAMECHANGED)
 	{
-		m_constraint.UpdateSizes();
 		CFrameWnd *const pFrameWnd = GetParentFrame();
 		if (pFrameWnd == GetTopLevelFrame()->GetActiveFrame())
 		{
-			m_constraint.Persist(true, false);
 			if (!pFrameWnd->IsZoomed())
 			{
 				WINDOWPLACEMENT wp = { sizeof wp };
@@ -674,27 +675,7 @@ void COpenView::OnDestroy()
 	if (m_pDropHandler != nullptr)
 		RevokeDragDrop(m_hWnd);
 
-	if (m_hTheme != nullptr)
-	{
-		CloseThemeData(m_hTheme);
-		m_hTheme = nullptr;
-	}
-
 	__super::OnDestroy();
-}
-
-LRESULT COpenView::OnNcHitTest(CPoint point)
-{
-	if (GetParentFrame()->IsZoomed())
-	{
-		CRect rc;
-		GetWindowRect(&rc);
-		rc.left = rc.right - GetSystemMetrics(SM_CXVSCROLL);
-		rc.top = rc.bottom - GetSystemMetrics(SM_CYHSCROLL);
-		if (PtInRect(&rc, point))
-			return HTRIGHT;
-	}
-	return __super::OnNcHitTest(point);
 }
 
 /** 
@@ -725,7 +706,15 @@ void COpenView::OnPathButton(UINT nId)
 		break;
 	}
 
-	if (SelectFileOrFolder(GetSafeHwnd(), s, sfolder.c_str()))
+	const int sel = m_ctlCompareTypeTab.GetCurSel();
+	bool bSelected = false;
+	if (sel == 6)
+		bSelected = SelectFolder(s, sfolder.c_str(), _T(""), GetSafeHwnd());
+	else if (sel > 0)
+		bSelected = ::SelectFile(GetSafeHwnd(), s, true, sfolder.c_str());
+	else
+		bSelected = SelectFileOrFolder(GetSafeHwnd(), s, sfolder.c_str());
+	if (bSelected)
 	{
 		m_strPath[index] = s;
 		m_strBrowsePath[index] = std::move(s);
@@ -801,16 +790,19 @@ void COpenView::OnCompare(UINT nID)
 			if (ID_UNPACKERS_FIRST <= nID && nID <= ID_UNPACKERS_LAST)
 			{
 				tmpPackingInfo.SetPluginPipeline(PluginMenu::GetPluginPipelineByMenuId(&tmpPackingInfo, nID, FileTransform::UnpackerEventNames, ID_UNPACKERS_FIRST));
-				nID = 0;
+				const UINT tabID = GetSelectedCompareTypeId();
+				nID = (tabID != IDOK) ? tabID : 0;
 			}
 			PrediffingInfo tmpPrediffingInfo(m_strPredifferPipeline);
-			GetMainFrame()->DoSelfCompare(nID, m_strPath[0], nullptr, &tmpPackingInfo, &tmpPrediffingInfo);
+			AligningInfo tmpAligningInfo(m_strAlignerPipeline);
+			GetMainFrame()->DoSelfCompare(nID, m_strPath[0], nullptr, &tmpPackingInfo, &tmpPrediffingInfo, &tmpAligningInfo);
 		}
 		return;
 	}
 
 	PackingInfo tmpPackingInfo(m_strUnpackerPipeline);
 	PrediffingInfo tmpPrediffingInfo(m_strPredifferPipeline);
+	AligningInfo tmpAligningInfo(m_strAlignerPipeline);
 	{
 		Merge7zFormatMergePluginScope scope(&tmpPackingInfo);
 
@@ -873,9 +865,9 @@ void COpenView::OnCompare(UINT nID)
 	GetOptionsMgr()->SaveOption(OPT_CMP_IGNORE_NUMBERS, m_bIgnoreNumbers);
 	GetOptionsMgr()->SaveOption(OPT_CMP_IGNORE_CODEPAGE, m_bIgnoreCodepage);
 	GetOptionsMgr()->SaveOption(OPT_CMP_FILTER_COMMENTLINES, m_bFilterCommentsLines);
+	GetOptionsMgr()->SaveOption(OPT_CMP_IGNORE_MISSING_TRAILING_EOL, m_bIgnoreMissingTrailingEol);
+	GetOptionsMgr()->SaveOption(OPT_CMP_IGNORE_LINE_BREAKS, m_bIgnoreLineBreaks);
 	GetOptionsMgr()->SaveOption(OPT_CMP_METHOD, m_nCompareMethod);
-
-	m_constraint.Persist(true, false);
 
 	COpenDoc *pDoc = GetDocument();
 	pDoc->m_files = m_files;
@@ -883,6 +875,7 @@ void COpenView::OnCompare(UINT nID)
 	pDoc->m_strExt = m_strExt;
 	pDoc->m_strUnpackerPipeline = m_strUnpackerPipeline;
 	pDoc->m_strPredifferPipeline = m_strPredifferPipeline;
+	pDoc->m_strAlignerPipeline = m_strAlignerPipeline;
 	pDoc->m_dwFlags[0] = m_dwFlags[0];
 	pDoc->m_dwFlags[1] = m_dwFlags[1];
 	pDoc->m_dwFlags[2] = m_dwFlags[2];
@@ -903,14 +896,22 @@ void COpenView::OnCompare(UINT nID)
 	{
 		GetMainFrame()->DoFileOrFolderOpen(
 			&tmpPathContext, dwFlags.data(),
-			nullptr, _T(""), nullptr, &tmpPackingInfo, &tmpPrediffingInfo, 0, pOpenFolderParams.get());
+			nullptr, _T(""), nullptr, &tmpPackingInfo, &tmpPrediffingInfo, &tmpAligningInfo, 0, pOpenFolderParams.get());
 	}
 	else if (ID_UNPACKERS_FIRST <= nID && nID <= ID_UNPACKERS_LAST)
 	{
 		tmpPackingInfo.SetPluginPipeline(PluginMenu::GetPluginPipelineByMenuId(&tmpPackingInfo, nID, FileTransform::UnpackerEventNames, ID_UNPACKERS_FIRST));
-		GetMainFrame()->DoFileOrFolderOpen(
-			&tmpPathContext, dwFlags.data(),
-			nullptr, _T(""), nullptr, &tmpPackingInfo, &tmpPrediffingInfo, 0, pOpenFolderParams.get());
+		const UINT tabID = GetSelectedCompareTypeId();
+		if (tabID != IDOK)
+		{
+			GetMainFrame()->DoFileOpen(tabID, &tmpPathContext, dwFlags.data(), nullptr, _T(""), &tmpPackingInfo, &tmpPrediffingInfo, &tmpAligningInfo, pOpenFolderParams.get());
+		}
+		else
+		{
+			GetMainFrame()->DoFileOrFolderOpen(
+				&tmpPathContext, dwFlags.data(),
+				nullptr, _T(""), nullptr, &tmpPackingInfo, &tmpPrediffingInfo, &tmpAligningInfo, 0, pOpenFolderParams.get());
+		}
 	}
 	else if (nID == ID_OPEN_WITH_UNPACKER)
 	{
@@ -919,14 +920,22 @@ void COpenView::OnCompare(UINT nID)
 		if (dlg.DoModal() == IDOK)
 		{
 			tmpPackingInfo.SetPluginPipeline(dlg.GetPluginPipeline());
-			GetMainFrame()->DoFileOrFolderOpen(
-				&tmpPathContext, dwFlags.data(),
-				nullptr, _T(""), nullptr, &tmpPackingInfo, &tmpPrediffingInfo, 0, pOpenFolderParams.get());
+			const UINT tabID = GetSelectedCompareTypeId();
+			if (tabID != IDOK)
+			{
+				GetMainFrame()->DoFileOpen(tabID, &tmpPathContext, dwFlags.data(), nullptr, _T(""), &tmpPackingInfo, &tmpPrediffingInfo, &tmpAligningInfo, pOpenFolderParams.get());
+			}
+			else
+			{
+				GetMainFrame()->DoFileOrFolderOpen(
+					&tmpPathContext, dwFlags.data(),
+					nullptr, _T(""), nullptr, &tmpPackingInfo, &tmpPrediffingInfo, &tmpAligningInfo, 0, pOpenFolderParams.get());
+			}
 		}
 	}
 	else
 	{
-		GetMainFrame()->DoFileOpen(nID, &tmpPathContext, dwFlags.data(), nullptr, _T(""), &tmpPackingInfo, &tmpPrediffingInfo, pOpenFolderParams.get());
+		GetMainFrame()->DoFileOpen(nID, &tmpPathContext, dwFlags.data(), nullptr, _T(""), &tmpPackingInfo, &tmpPrediffingInfo, &tmpAligningInfo, pOpenFolderParams.get());
 	}
 }
 
@@ -949,6 +958,47 @@ void COpenView::OnUpdateCompare(CCmdUI *pCmdUI)
  *
  * Checks that paths are valid and sets filters.
  */
+void COpenView::SetCompareTypeTabFromWindowType(int windowType)
+{
+	int tabIndex = 0;
+	switch (windowType)
+	{
+	case MergeCmdLineInfo::TEXT:    tabIndex = 1; break;
+	case MergeCmdLineInfo::TABLE:   tabIndex = 2; break;
+	case MergeCmdLineInfo::BINARY:  tabIndex = 3; break;
+	case MergeCmdLineInfo::IMAGE:   tabIndex = 4; break;
+	case MergeCmdLineInfo::WEBPAGE: tabIndex = 5; break;
+	case MergeCmdLineInfo::FOLDER:
+		tabIndex = paths::IsDirectory(m_strPath[0]) ? 6 : 7;
+		break;
+	default:
+		tabIndex = 0;
+		break;
+	}
+	m_ctlCompareTypeTab.SetCurSel(tabIndex);
+}
+
+UINT COpenView::GetSelectedCompareTypeId() const
+{
+	if (const CTabCtrl* pCompareTab = static_cast<const CTabCtrl*>(GetDlgItem(IDC_COMPARE_TYPE_TAB)))
+	{
+		static const UINT compareIds[] = {
+			IDOK,
+			ID_MERGE_COMPARE_TEXT,
+			ID_MERGE_COMPARE_TABLE,
+			ID_MERGE_COMPARE_HEX,
+			ID_MERGE_COMPARE_IMAGE,
+			ID_MERGE_COMPARE_WEBPAGE,
+			IDOK,
+			ID_MERGE_COMPARE_FOLDER,
+		};
+		const int sel = pCompareTab->GetCurSel();
+		if (sel >= 0 && sel < static_cast<int>(std::size(compareIds)))
+			return compareIds[sel];
+	}
+	return IDOK;
+}
+
 void COpenView::OnOK()
 {
 	// Enter in the recent comparison list opens the selected comparison instead of the paths above
@@ -957,7 +1007,7 @@ void COpenView::OnOK()
 		OpenRecentCompare(m_ctlRecentCompares.GetNextItem(-1, LVNI_SELECTED));
 		return;
 	}
-	OnCompare(IDOK);
+	OnCompare(GetSelectedCompareTypeId());
 }
 
 /** 
@@ -1024,10 +1074,19 @@ void COpenView::OnLoadProject()
 			m_strUnpackerPipeline = projItem.GetUnpacker();
 		if (projItem.HasPrediffer())
 			m_strPredifferPipeline = projItem.GetPrediffer();
+		if (projItem.HasAligner())
+			m_strAlignerPipeline = projItem.GetAligner();
 	}
 
 	if (projItem.HasWindowType())
+	{
 		GetDocument()->m_nWindowType = projItem.GetWindowType();
+		SetCompareTypeTabFromWindowType(GetDocument()->m_nWindowType);
+	}
+	else
+	{
+		SetCompareTypeTabFromWindowType(MergeCmdLineInfo::AUTOMATIC);
+	}
 	if (projItem.HasTableDelimiter())
 		GetDocument()->m_cTableDelimiter = projItem.GetTableDelimiter();
 	if (projItem.HasTableQuote())
@@ -1092,6 +1151,7 @@ void COpenView::OnSaveProject()
 	projItem.SetSaveSubfolders(bSaveIncludeSubfolders);
 	projItem.SetSaveUnpacker(bSavePlugin);
 	projItem.SetSavePrediffer(bSavePlugin);
+	projItem.SetSaveAligner(bSavePlugin);
 	projItem.SetSaveIgnoreWhite(bSaveCompareOptions);
 	projItem.SetSaveIgnoreBlankLines(bSaveCompareOptions);
 	projItem.SetSaveIgnoreCase(bSaveCompareOptions);
@@ -1147,9 +1207,25 @@ void COpenView::OnSaveProject()
 			projItem.SetUnpacker(m_strUnpackerPipeline);
 		if (!m_strPredifferPipeline.empty())
 			projItem.SetPrediffer(m_strPredifferPipeline);
+		if (!m_strAlignerPipeline.empty())
+			projItem.SetAligner(m_strAlignerPipeline);
 	}
-	if (GetDocument()->m_nWindowType != -1)
-		projItem.SetWindowType(GetDocument()->m_nWindowType);
+	static const int tabToWindowType[] = {
+		-1,
+		MergeCmdLineInfo::TEXT,
+		MergeCmdLineInfo::TABLE,
+		MergeCmdLineInfo::BINARY,
+		MergeCmdLineInfo::IMAGE,
+		MergeCmdLineInfo::WEBPAGE,
+		MergeCmdLineInfo::FOLDER,
+		MergeCmdLineInfo::FOLDER,
+	};
+	const int sel = m_ctlCompareTypeTab.GetCurSel();
+	const int windowType = (sel > 0 && sel < static_cast<int>(std::size(tabToWindowType)))
+		? tabToWindowType[sel]
+		: GetDocument()->m_nWindowType;
+	if (windowType != -1)
+		projItem.SetWindowType(windowType);
 	if (GetDocument()->m_nWindowType == 2 /* table */)
 	{
 		projItem.SetTableDelimiter(GetDocument()->m_cTableDelimiter);
@@ -1205,18 +1281,37 @@ void COpenView::DropDown(NMHDR* pNMHDR, LRESULT* pResult, UINT nID, UINT nPopupI
 			m_cachedClipboardItems = ClipboardHistory::GetItems(MAX_HISTORY_ITEMS);
 			ClipboardHistoryMenu::PopulateMenu(pPopup, m_cachedClipboardItems, ID_EDITOR_CLIPBOARD_FIRST, ID_EDITOR_CLIPBOARD_LAST);
 		}
-		else if (nID == IDOK && GetDlgItem(IDC_UNPACKER_COMBO)->IsWindowEnabled())
+		else if (nID == IDOK)
 		{
-			UpdateData(TRUE);
-			String tmpPath[3];
-			for (int i = 0; i < 3; i++)
-				tmpPath[i] = m_strPath[i].empty() ? _T("|.|") : m_strPath[i];
-			String filteredFilenames = strutils::join(std::begin(tmpPath), std::end(tmpPath), _T("|"));
-			PluginMenu::AppendPluginMenus(pPopup, nullptr, filteredFilenames, FileTransform::UnpackerEventNames, 
-				PluginMenu::AddAllMenu|PluginMenu::AddSelectMenu, ID_UNPACKERS_FIRST);
+			CTabCtrl* pCompareTab = static_cast<CTabCtrl*>(GetDlgItem(IDC_COMPARE_TYPE_TAB));
+			if (pCompareTab && pCompareTab->GetCurSel() > 0)
+			{
+				for (UINT id : { ID_MERGE_COMPARE_TEXT, ID_MERGE_COMPARE_TABLE, ID_MERGE_COMPARE_HEX,
+					ID_MERGE_COMPARE_IMAGE, ID_MERGE_COMPARE_WEBPAGE, ID_MERGE_COMPARE_FOLDER })
+				{
+					pPopup->DeleteMenu(id, MF_BYCOMMAND);
+				}
+			}
+			if (GetDlgItem(IDC_UNPACKER_COMBO)->IsWindowEnabled())
+			{
+				UpdateData(TRUE);
+				String tmpPath[3];
+				for (int i = 0; i < 3; i++)
+					tmpPath[i] = m_strPath[i].empty() ? _T("|.|") : m_strPath[i];
+				String filteredFilenames = strutils::join(std::begin(tmpPath), std::end(tmpPath), _T("|"));
+				PluginMenu::AppendPluginMenus(pPopup, nullptr, filteredFilenames, FileTransform::UnpackerEventNames, 
+					PluginMenu::AddAllMenu|PluginMenu::AddSelectMenu, ID_UNPACKERS_FIRST);
+			}
+			if (pPopup->GetMenuItemCount() > 0 && (pPopup->GetMenuState(0, MF_BYPOSITION) & MF_SEPARATOR) != 0)
+			{
+				pPopup->DeleteMenu(0, MF_BYPOSITION);
+			}
 		}
-		pPopup->TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON,
-			rcButton.left, rcButton.bottom, GetMainFrame());
+		if (pPopup->GetMenuItemCount() > 0)
+		{
+			pPopup->TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON,
+				rcButton.left, rcButton.bottom, GetMainFrame());
+		}
 	}
 	*pResult = 0;
 }
@@ -1275,6 +1370,7 @@ void COpenView::LoadComboboxStates()
 	m_ctlExt.LoadState(_T("Files\\Ext"));
 	m_ctlUnpackerPipeline.LoadState(_T("Files\\Unpacker"));
 	m_ctlPredifferPipeline.LoadState(_T("Files\\Prediffer"));
+	m_ctlAlignerPipeline.LoadState(_T("Files\\Aligner"));
 }
 
 /** 
@@ -1288,12 +1384,15 @@ void COpenView::SaveComboboxStates()
 	m_ctlExt.SaveState(_T("Files\\Ext"));
 	m_ctlUnpackerPipeline.SaveState(_T("Files\\Unpacker"));
 	m_ctlPredifferPipeline.SaveState(_T("Files\\Prediffer"));
+	m_ctlAlignerPipeline.SaveState(_T("Files\\Aligner"));
 }
 
 struct UpdateButtonStatesThreadParams
 {
 	HWND m_hWnd = nullptr;
 	PathContext m_paths;
+	bool m_bFolderOnly = false;
+	bool m_bArchiveOnly = false;
 };
 
 static UINT UpdateButtonStatesThread(LPVOID lpParam)
@@ -1322,6 +1421,8 @@ static UINT UpdateButtonStatesThread(LPVOID lpParam)
 		UpdateButtonStatesThreadParams *pParams = reinterpret_cast<UpdateButtonStatesThreadParams *>(msg.wParam);
 		PathContext paths = pParams->m_paths;
 		HWND hWnd = pParams->m_hWnd;
+		const bool bFolderOnly = pParams->m_bFolderOnly;
+		const bool bArchiveOnly = pParams->m_bArchiveOnly;
 		delete pParams;
 
 		// Check if we have project file as left side path
@@ -1434,6 +1535,25 @@ static UINT UpdateButtonStatesThread(LPVOID lpParam)
 			// Both will end up `true` if file validity isn't being checked
 		}
 
+		if (bFolderOnly)
+		{
+			bIsaFileCompare = false;
+			for (int i = 0; i < paths.GetSize(); i++)
+			{
+				if (pathType[i] != paths::IS_EXISTING_DIR)
+					bIsaFolderCompare = false;
+			}
+		}
+		else if (bArchiveOnly)
+		{
+			bIsaFileCompare = false;
+			for (int i = 0; i < paths.GetSize(); i++)
+			{
+				if (!bIsArchiveFile[i])
+					bIsaFolderCompare = false;
+			}
+		}
+
 		PostMessage(hWnd, WM_USER + 1, MAKEWPARAM(bIsaFolderCompare, bIsaFileCompare), MAKELPARAM(iStatusMsgId, bProject)); 
 	}
 	}
@@ -1473,6 +1593,9 @@ void COpenView::UpdateButtonStates()
 	UpdateButtonStatesThreadParams *pParams = new UpdateButtonStatesThreadParams;
 	pParams->m_hWnd = this->m_hWnd;
 	pParams->m_paths = PathContext(std::vector<String>(&m_strPath[0], &m_strPath[m_strPath[2].empty() ? 2 : 3]));
+	const int sel = m_ctlCompareTypeTab.GetCurSel();
+	pParams->m_bFolderOnly = (sel == 6);
+	pParams->m_bArchiveOnly = (sel == 7);
 
 	PostThreadMessage(m_pUpdateButtonStatusThread->m_nThreadID, WM_USER + 2, (WPARAM)pParams, 0);
 }
@@ -1566,6 +1689,7 @@ void COpenView::OnSelchangePlugin(UINT nID)
 	{
 	case IDC_UNPACKER_COMBO: edit = &m_ctlUnpackerPipelineEdit; break;
 	case IDC_PREDIFFER_COMBO: edit = &m_ctlPredifferPipelineEdit; break;
+	case IDC_ALIGNER_COMBO: edit = &m_ctlAlignerPipelineEdit; break;
 	default: return;
 	}
 	edit->OnEnChange();
@@ -1611,16 +1735,39 @@ void COpenView::OnSelectPlugin(UINT nID)
 		return;
 
 	// let the user select a handler
-	CSelectPluginDlg dlg(nID == IDC_SELECT_UNPACKER ? m_strUnpackerPipeline : m_strPredifferPipeline, m_files[0], 
-		nID == IDC_SELECT_UNPACKER ? CSelectPluginDlg::PluginType::Unpacker : CSelectPluginDlg::PluginType::Prediffer, false, this);
+	CSelectPluginDlg::PluginType pluginType = CSelectPluginDlg::PluginType::Unpacker;
+	String pluginPipeline = m_strUnpackerPipeline;
+	if (nID == IDC_SELECT_PREDIFFER)
+	{
+		pluginType = CSelectPluginDlg::PluginType::Prediffer;
+		pluginPipeline = m_strPredifferPipeline;
+	}
+	else if (nID == IDC_SELECT_ALIGNER)
+	{
+		pluginType = CSelectPluginDlg::PluginType::Aligner;
+		pluginPipeline = m_strAlignerPipeline;
+	}
+	CSelectPluginDlg dlg(pluginPipeline, m_files[0], pluginType, false, this);
 	if (dlg.DoModal() == IDOK)
 	{
+		int nID2 = 0;
 		if (nID == IDC_SELECT_UNPACKER)
+		{
 			m_strUnpackerPipeline = dlg.GetPluginPipeline();
-		else
+			nID2 = IDC_UNPACKER_COMBO;
+		}
+		else if (nID == IDC_SELECT_PREDIFFER)
+		{
 			m_strPredifferPipeline = dlg.GetPluginPipeline();
+			nID2 = IDC_PREDIFFER_COMBO;
+		}
+		else
+		{
+			m_strAlignerPipeline = dlg.GetPluginPipeline();
+			nID2 = IDC_ALIGNER_COMBO;
+		}
 		UpdateData(FALSE);
-		OnSelchangePlugin(nID == IDC_SELECT_UNPACKER ? IDC_UNPACKER_COMBO : IDC_PREDIFFER_COMBO);
+		OnSelchangePlugin(nID2);
 	}
 }
 
@@ -1631,25 +1778,38 @@ LRESULT COpenView::OnUpdateStatus(WPARAM wParam, LPARAM lParam)
 	const bool bProject = HIWORD(lParam) != 0;
 	const int iStatusMsgId = LOWORD(lParam);
 
-	EnableDlgItem(IDOK, bIsaFolderCompare || bIsaFileCompare || bProject);
+	const int sel = m_ctlCompareTypeTab.GetCurSel();
+	const bool bFolderTab = (sel == 6);
+	const bool bArchiveTab = (sel == 7);
+	const bool bFolderOrArchiveTab = (bFolderTab || bArchiveTab);
+	const bool bEnablePlugins = bIsaFileCompare && !bFolderTab;
 
-	for (auto nID : { IDC_FILES_DIRS_GROUP4, IDC_UNPACKER_COMBO, IDC_SELECT_UNPACKER })
-	{
-		EnableDlgItem(nID, bIsaFileCompare);
-	}
+	bool bCanCompare = false;
+	if (sel == 0)
+		bCanCompare = bIsaFolderCompare || bIsaFileCompare || bProject;
+	else if (bFolderOrArchiveTab)
+		bCanCompare = bIsaFolderCompare;
+	else
+		bCanCompare = bIsaFileCompare;
+
+	EnableDlgItem(IDOK, bCanCompare);
+	EnableDlgItem(IDC_FILE_PLUGINS_TAB, bEnablePlugins);
 
 	if (GetOptionsMgr()->GetBool(OPT_VERIFY_OPEN_PATHS))
 	{
-		for (auto nID : { IDC_FILES_DIRS_GROUP5, IDC_PREDIFFER_COMBO, IDC_SELECT_PREDIFFER })
+		UpdatePluginTabControls();
+
+		for (auto nID : {
+			IDC_FILES_DIRS_GROUP4, IDC_UNPACKER_COMBO, IDC_SELECT_UNPACKER,
+			IDC_FILES_DIRS_GROUP5, IDC_PREDIFFER_COMBO, IDC_SELECT_PREDIFFER,
+			IDC_FILES_DIRS_GROUP6, IDC_ALIGNER_COMBO, IDC_SELECT_ALIGNER })
 		{
-			ShowDlgItem(nID, (bIsaFileCompare && !bIsaFolderCompare));
-			EnableDlgItem(nID, bIsaFileCompare);
+			EnableDlgItem(nID, bEnablePlugins);
 		}
 
 		for (auto nID : { IDC_FILES_DIRS_GROUP3, IDC_EXT_COMBO, IDC_SELECT_FILTER, IDC_RECURS_CHECK })
 		{
-			ShowDlgItem(nID, (bIsaFolderCompare || !bIsaFileCompare));
-			EnableDlgItem(nID, bIsaFolderCompare);
+			EnableDlgItem(nID, bIsaFolderCompare || bFolderOrArchiveTab);
 		}
 	}
 	
@@ -2062,9 +2222,11 @@ void COpenView::OnClickRecentCompares(NMHDR *pNMHDR, LRESULT *pResult)
 			}
 			m_strExt = cmdInfo.m_sFileFilter;
 			m_strUnpackerPipeline = cmdInfo.m_sUnpacker;
-			m_strPredifferPipeline = cmdInfo.m_sPreDiffer;
+			m_strPredifferPipeline = cmdInfo.m_sPrediffer;
+			m_strAlignerPipeline = cmdInfo.m_sAligner;
 			if (cmdInfo.m_bRecurse.has_value())
 				m_bRecurse = *cmdInfo.m_bRecurse;
+			SetCompareTypeTabFromWindowType(cmdInfo.m_nWindowType);
 			UpdateData(FALSE);
 			UpdateButtonStates();
 
@@ -2161,3 +2323,127 @@ void COpenView::OnDropFiles(const std::vector<String>& files)
 		UpdateButtonStates();
 	}
 }
+
+void COpenView::OnCompareTypeTabSelchange(NMHDR* pNMHDR, LRESULT* pResult)
+{
+	UpdateButtonStates();
+	*pResult = 0;
+}
+
+void COpenView::OnTabSelchange(NMHDR* pNMHDR, LRESULT* pResult)
+{
+	UpdatePluginTabControls();
+	if (pResult)
+		*pResult = 0;
+}
+
+void COpenView::UpdatePluginTabControls()
+{
+	CTabCtrl* pTab = static_cast<CTabCtrl*>(GetDlgItem(IDC_FILE_PLUGINS_TAB));
+	if (!pTab)
+		return;
+
+	int curSel = pTab->GetCurSel();
+
+	ShowDlgItem(IDC_FILES_DIRS_GROUP4, curSel == 0);
+	ShowDlgItem(IDC_UNPACKER_COMBO, curSel == 0);
+	ShowDlgItem(IDC_SELECT_UNPACKER, curSel == 0);
+
+	ShowDlgItem(IDC_FILES_DIRS_GROUP5, curSel == 1);
+	ShowDlgItem(IDC_PREDIFFER_COMBO, curSel == 1);
+	ShowDlgItem(IDC_SELECT_PREDIFFER, curSel == 1);
+
+	ShowDlgItem(IDC_FILES_DIRS_GROUP6, curSel == 2);
+	ShowDlgItem(IDC_ALIGNER_COMBO, curSel == 2);
+	ShowDlgItem(IDC_SELECT_ALIGNER, curSel == 2);
+}
+
+BEGIN_MESSAGE_MAP(CCompareTypeTabCtrl, CTabCtrl)
+	ON_WM_PAINT()
+	ON_WM_ERASEBKGND()
+END_MESSAGE_MAP()
+
+BOOL CCompareTypeTabCtrl::OnEraseBkgnd(CDC* pDC)
+{
+	return TRUE;
+}
+
+void CCompareTypeTabCtrl::OnPaint()
+{
+	CPaintDC dc(this);
+	CRect rcClient;
+	GetClientRect(&rcClient);
+	dc.FillSolidRect(&rcClient, DarkMode::isExperimentalActive() ?
+			DarkMode::getDlgBackgroundColor() : GetSysColor(COLOR_3DFACE));
+
+	CFont* pFont = m_font.GetSafeHandle() ? &m_font : GetFont();
+	CFont* pOldFont = pFont ? dc.SelectObject(pFont) : nullptr;
+
+	const int count = GetItemCount();
+	const int curSel = GetCurSel();
+	if (count > 0)
+	{
+		CRect rcFirst, rcLast;
+		GetItemRect(0, &rcFirst);
+		GetItemRect(count - 1, &rcLast);
+		CRect rcGroup(rcFirst.left, rcFirst.top, rcLast.right, rcLast.bottom);
+		const int lpx = dc.GetDeviceCaps(LOGPIXELSX);
+		const int radius = MulDiv(6, lpx, 72);
+		DrawRoundedRect(dc.GetSafeHdc(), rcGroup.left, rcGroup.top, rcGroup.Width(), rcGroup.Height(),
+			radius, GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_3DFACE));
+	}
+
+	for (int i = 0; i < count; ++i)
+	{
+		DRAWITEMSTRUCT dis{};
+		dis.CtlType = ODT_TAB;
+		dis.CtlID = GetDlgCtrlID();
+		dis.itemID = static_cast<UINT>(i);
+		dis.itemAction = ODA_DRAWENTIRE;
+		dis.itemState = (i == curSel) ? ODS_SELECTED : 0;
+		dis.hwndItem = m_hWnd;
+		dis.hDC = dc.GetSafeHdc();
+		GetItemRect(i, &dis.rcItem);
+		DrawItem(&dis);
+	}
+
+	if (pOldFont)
+		dc.SelectObject(pOldFont);
+}
+
+void CCompareTypeTabCtrl::DrawItem(LPDRAWITEMSTRUCT lpDrawItemStruct)
+{
+	TCHAR szBuf[128]{};
+	TCITEM item{};
+	item.mask = TCIF_TEXT;
+	item.pszText = szBuf;
+	item.cchTextMax = static_cast<int>(std::size(szBuf));
+	GetItem(lpDrawItemStruct->itemID, &item);
+
+	CDC* pDC = CDC::FromHandle(lpDrawItemStruct->hDC);
+	CRect rc = lpDrawItemStruct->rcItem;
+	const bool bSelected = (lpDrawItemStruct->itemState & ODS_SELECTED) != 0;
+
+	const bool bDark = DarkMode::isEnabled();
+	const COLORREF clrGroupBg = bDark ? DarkMode::getBackgroundColor() : GetSysColor(COLOR_WINDOW);
+	const COLORREF clrText = bDark ? DarkMode::getDarkerTextColor() : GetSysColor(COLOR_WINDOWTEXT);
+
+	if (bSelected)
+	{
+		CRect rcBtn = rc;
+		rcBtn.DeflateRect(2, 2);
+		const int lpx = pDC->GetDeviceCaps(LOGPIXELSX);
+		const int radius = MulDiv(4, lpx, 72);
+		DrawRoundedRect(lpDrawItemStruct->hDC, rcBtn.left, rcBtn.top, rcBtn.Width(), rcBtn.Height(),
+			radius, GetSysColor(COLOR_HIGHLIGHT), clrGroupBg);
+		pDC->SetTextColor(GetSysColor(COLOR_HIGHLIGHTTEXT));
+	}
+	else
+	{
+		pDC->SetTextColor(clrText);
+	}
+
+	pDC->SetBkMode(TRANSPARENT);
+	pDC->DrawText(szBuf, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+

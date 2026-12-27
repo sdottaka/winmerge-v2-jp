@@ -9,6 +9,7 @@
 #pragma once
 
 #include <memory>
+#include <array>
 #include <vector>
 #include "diff.h"
 #include "FileLocation.h"
@@ -18,12 +19,14 @@
 #include "UnicodeString.h"
 #include "FileTransform.h"
 #include "TextDefinition.h"
+#include "TempFile.h"
 #include "ITextBuffer.h"
 #include "ISyntaxParser.h"
 #include "TableProps.h"
 
 class CDiffContext;
 class PrediffingInfo;
+class AligningInfo;
 struct DiffFileData;
 class PathContext;
 struct file_data;
@@ -127,7 +130,7 @@ enum class IDENTLEVEL {
  */
 struct DIFFSTATUS
 {
-	bool bMissingNL[3] {}; /**< file is missing EOL before EOF */
+	std::array<bool, 3> bMissingNL {}; /**< file is missing EOL before EOF */
 	bool bBinaries = false; /**< Files are binaries */
 	IDENTLEVEL Identical = IDENTLEVEL::NONE; /**< diffutils said files are identical */
 	bool bPatchFileFailed = false; /**< Creating patch file failed */
@@ -146,8 +149,37 @@ struct DIFFSTATUS
 			bPatchFileFailed = true;
 		if (other.bBinaries)
 			bBinaries = true;
-		std::copy_n(other.bMissingNL, 3, bMissingNL);
+		bMissingNL = other.bMissingNL;
 	}
+};
+
+class DiffResult
+{
+public:
+	DiffResult();
+	DiffResult(DiffResult&& other) noexcept;
+	DiffResult& operator=(DiffResult&& other) noexcept;
+	~DiffResult();
+	DiffResult(const DiffResult&) = delete;
+	DiffResult& operator=(const DiffResult&) = delete;
+
+	bool Succeeded() const { return m_succeeded; }
+	const DIFFSTATUS& Status() const { return m_status; }
+	void SetPatchFileFailed() { m_status.bPatchFileFailed = true; }
+	const DiffList& Diffs() const { return m_diffList; }
+	DiffList& Diffs() { return m_diffList; }
+	const struct change* Script(size_t index) const;
+	const struct file_data* FileData(size_t index) const;
+
+private:
+	friend class CDiffWrapper;
+	bool m_succeeded = false;
+	DIFFSTATUS m_status;
+	DiffList m_diffList;
+	std::array<struct change*, 3> m_scripts{};
+	std::array<std::unique_ptr<DiffFileData>, 3> m_fileData;
+	bool m_predifferApplied = false;
+	std::vector<TempFile> m_tempFiles;
 };
 
 struct PostFilterContext
@@ -157,13 +189,19 @@ struct PostFilterContext
 	std::unique_ptr<LangServices::ITextBuffer> m_pTextBuffer[3]; /**< Text buffer for parser access */
 };
 
+struct AlignedCopies
+{
+	TempFile temp[3];
+	String path[3];
+	int failedIndex = -1;   // set when PrepareAlignedCopies() fails
+};
+
 /**
  * @brief Wrapper class for diffengine (diffutils and ByteComparator).
  * Diffwappre class is used to run selected diffengine. For folder compare
- * there are several methods (COMPARE_TYPE), but for file compare diffutils
- * is used always. For file compare diffutils can output results to external
- * DiffList or to patch file. Output type must be selected with member
- * functions SetCreatePatchFile() and SetCreateDiffList().
+ * there are several methods (COMPARE_TYPE), but file comparison uses
+ * diffutils. RunFileDiff returns scripts and an optional DiffList in a
+ * DiffResult. Patch output is written separately with WritePatchFile().
  */
 class CDiffWrapper
 {
@@ -171,13 +209,15 @@ public:
 	CDiffWrapper();
 	~CDiffWrapper();
 	void SetCreatePatchFile(const String &filename);
-	void SetCreateDiffList(DiffList *diffList);
+	void SetCreateDiffList(bool createDiffList);
 	void GetOptions(DIFFOPTIONS *options) const;
 	const DiffutilsOptions& GetOptions() const { return m_options; }
 	void SetOptions(const DIFFOPTIONS *options, bool setToDiffutils = false);
 	void SetTextForAutomaticPrediff(const String &text);
 	void SetPrediffer(const PrediffingInfo * prediffer = nullptr);
 	void GetPrediffer(PrediffingInfo * prediffer) const;
+	void SetAligner(const AligningInfo * aligner = nullptr);
+	void GetAligner(AligningInfo * aligner) const;
 	void SetTableProps(int pane, const TableProps& tableProps) { m_tableProps[pane] = tableProps; };
 	void SetPatchOptions(const PATCHOPTIONS *options);
 	void SetDetectMovedBlocks(bool bDetectMovedBlocks);
@@ -185,15 +225,15 @@ public:
 	void SetAppendFiles(bool bAppendFiles);
 	void SetPaths(const PathContext &files, bool tempPaths);
 	void SetAlternativePaths(const PathContext &altPaths);
-	bool RunFileDiff();
-	void GetDiffStatus(DIFFSTATUS *status) const;
+	DiffResult RunFileDiff();
+	void WritePatchFile(DiffResult& result);
 	void AddDiffRange(DiffList *pDiffList, unsigned begin0, unsigned end0, unsigned begin1, unsigned end1, OP_TYPE op);
 	void AddDiffRange(DiffList *pDiffList, DIFFRANGE &dr);
-	void FixLastDiffRange(int nFiles, int bufferLines[], bool bMissingNL[], bool bIgnoreBlankLines);
+	void FixLastDiffRange(DiffList& diffList, int nFiles, const std::array<int, 3>& bufferLines, const std::array<bool, 3>& bMissingNL, bool bIgnoreBlankLines);
 	MovedLines * GetMovedLines(int index) { return m_pMovedLines[index].get(); }
 	void SetCompareFiles(const PathContext &originalFile);
-	void WritePatchFileHeader(enum output_style output_style, bool bAppendFiles);
-	void WritePatchFileTerminator(enum output_style output_style);
+	bool WritePatchFileHeader(enum output_style output_style, bool bAppendFiles);
+	bool WritePatchFileTerminator(enum output_style output_style);
 	const FilterList* GetFilterList() const;
 	void SetFilterList(std::shared_ptr<FilterList> pFilterList);
 	const SubstitutionList* GetSubstitutionList() const;
@@ -202,19 +242,25 @@ public:
 	void SetFilterCommentsSourceDef(const String& ext);
 	void SetCodepage(int codepage) { m_codepage = codepage; }
 	void EnablePlugins(bool enable);
+	static bool PrepareAlignedCopies(AligningInfo& info, const std::array<String, 3>& transformed, int nFiles,
+		const String& filteredFilenames, const std::optional<TableProps>* tableProps /*[3] or nullptr*/,
+		AlignedCopies& out);
+	bool BuildAlignedScript(const String& file1, const String& file2, const String& displayFile1, const String& displayFile2,
+		const DiffFileData& diffData, const struct change* pScript, struct change*& converted);
 	int PostFilter(PostFilterContext& ctxt, change* thisob, const file_data* file_data_ary) const;
 	bool Diff2Files(struct change ** diffs, DiffFileData *diffData,
-		int * bin_status, int * bin_file) const;
+		int * bin_status, int * bin_file, bool detect_moved_block) const;
+	void LoadWinMergeDiffsFromDiffUtilsScript(DiffList& diffList, struct change * script, const file_data * inf);
+	void LoadWinMergeDiffsFromDiffUtilsScript3(
+		DiffList& diffList,
+		struct change * script10, struct change * script12, struct change * script02,
+		const file_data * inf10, const file_data * inf12, const file_data * inf02);
 
 protected:
 	String FormatSwitchString() const;
-	void LoadWinMergeDiffsFromDiffUtilsScript(struct change * script, const file_data * inf);
-	std::vector<DiffRangeInfo> InsertMovedBlocks3Way();
-	void WritePatchFile(struct change * script, file_data * inf);
+	struct change* BuildScriptFromAlignedScript(struct change* alignScript, const file_data* alignInf, const file_data* prediffInf);
+	std::vector<DiffRangeInfo> InsertMovedBlocks3Way(DiffList& diffList);
 public:
-	void LoadWinMergeDiffsFromDiffUtilsScript3(
-		struct change * script10, struct change * script12, struct change * script02,
-		const file_data * inf10, const file_data * inf12, const file_data * inf02);
 	static bool IsIdenticalOrIgnorable(struct change* script);
 	static void FreeDiffUtilsScript(struct change * & script);
 	bool RegExpFilter(std::string& lines) const;
@@ -222,7 +268,6 @@ public:
 private:
 	DiffutilsOptions m_options;
 	int m_xdlFlags;
-	DIFFSTATUS m_status; /**< Status of last compare */
 	std::shared_ptr<FilterList> m_pFilterList; /**< List of linefilters. */
 	std::shared_ptr<SubstitutionList> m_pSubstitutionList;
 
@@ -234,15 +279,13 @@ private:
 	bool m_bPathsAreTemp; /**< Are compared paths temporary? */
 	/// prediffer info are stored only for MergeDoc
 	std::unique_ptr<PrediffingInfo> m_infoPrediffer;
+	std::unique_ptr<AligningInfo> m_infoAligner;
 	std::optional<TableProps> m_tableProps[3]; /**< Table properties for table compare */
 	/// prediffer info are stored only for MergeDoc
 	String m_sToFindPrediffer;
 	bool m_bUseDiffList; /**< Are results returned in difflist? */
-	bool m_bCreatePatchFile; /**< Do we create a patch file? */
 	bool m_bAddCmdLine; /**< Do we add commandline to patch file? */
 	bool m_bAppendFiles; /**< Do we append to existing patch file? */
-	int m_nDiffs; /**< Difference count */
-	DiffList *m_pDiffList; /**< Pointer to external DiffList */
 	std::unique_ptr<MovedLines> m_pMovedLines[3];
 	LangServices::TextDefinition *m_pFilterCommentsDef; /**< Text definition for Comments filter  */
 	bool m_bPluginsEnabled; /**< Are plugins enabled? */

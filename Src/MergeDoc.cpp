@@ -123,11 +123,16 @@ BEGIN_MESSAGE_MAP(CMergeDoc, CDocument)
 	// [Plugins] menu
 	ON_COMMAND(ID_OPEN_WITH_UNPACKER, OnOpenWithUnpacker)
 	ON_COMMAND(ID_APPLY_PREDIFFER, OnApplyPrediffer)
+	ON_COMMAND(ID_APPLY_ALIGNER, OnApplyAligner)
 	ON_UPDATE_COMMAND_UI(ID_APPLY_PREDIFFER, OnUpdateApplyPrediffer)
 	ON_COMMAND_RANGE(ID_NO_PREDIFFER, ID_NO_PREDIFFER, OnPrediffer)
 	ON_COMMAND_RANGE(ID_PREDIFFERS_FIRST, ID_PREDIFFERS_LAST, OnPrediffer)
 	ON_UPDATE_COMMAND_UI(ID_NO_PREDIFFER, OnUpdatePrediffer)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_PREDIFFERS_FIRST, ID_PREDIFFERS_LAST, OnUpdatePrediffer)
+	ON_COMMAND_RANGE(ID_NO_ALIGNER, ID_NO_ALIGNER, OnAligner)
+	ON_COMMAND_RANGE(ID_ALIGNERS_FIRST, ID_ALIGNERS_LAST, OnAligner)
+	ON_UPDATE_COMMAND_UI(ID_NO_ALIGNER, OnUpdateAligner)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_ALIGNERS_FIRST, ID_ALIGNERS_LAST, OnUpdateAligner)
 	ON_COMMAND_RANGE(ID_SCRIPT_FOR_COPYING_FIRST, ID_SCRIPT_FOR_COPYING_LAST, OnScriptsForCopying)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_SCRIPT_FOR_COPYING_FIRST, ID_SCRIPT_FOR_COPYING_LAST, OnUpdateScriptsForCopying)
 	ON_COMMAND(ID_SELECT_EDITOR_SCRIPT_FOR_COPYING, OnSelectEditorScriptForCopying)
@@ -302,17 +307,14 @@ void CMergeDoc::GetPrediffer(PrediffingInfo * infoPrediffer) const
 	m_diffWrapper.GetPrediffer(infoPrediffer);
 }
 
-void CMergeDoc::IgnoreColumnInComparison(int column, const String& panePrefix, bool add)
+static bool ToggleColumnExpressionInPipeline(String& pipeline, int column, const String& panePrefix, bool add)
 {
-	PrediffingInfo prediffer;
-	GetPrediffer(&prediffer);
-
 	String errorMessage;
-	auto expressions = PluginForFile::ParsePluginPipeline(prediffer.GetPluginPipeline(), errorMessage);
+	auto expressions = PluginForFile::ParsePluginPipeline(pipeline, errorMessage);
 	if (!errorMessage.empty())
 	{
 		RootLogger::Error(errorMessage);
-		return;
+		return false;
 	}
 
 	uint8_t targetFlags = 0xff;
@@ -370,21 +372,18 @@ void CMergeDoc::IgnoreColumnInComparison(int column, const String& panePrefix, b
 			targetFlags, expressionPrefix + _T("!") + columnNumber + columnSuffix });
 	}
 
-	prediffer.SetPluginPipeline(PluginForFile::MakePluginPipeline(expressions));
-	SetPrediffer(&prediffer);
-	FlushAndRescan(true);
+	pipeline = PluginForFile::MakePluginPipeline(expressions);
+	return true;
 }
 
-void CMergeDoc::ResetIgnoredColumnsInComparison()
+static bool RemoveColumnExpressionsFromPipeline(String& pipeline)
 {
-	PrediffingInfo prediffer;
-	GetPrediffer(&prediffer);
 	String errorMessage;
-	const auto expressions = PluginForFile::ParsePluginPipeline(prediffer.GetPluginPipeline(), errorMessage);
+	const auto expressions = PluginForFile::ParsePluginPipeline(pipeline, errorMessage);
 	if (!errorMessage.empty())
 	{
 		RootLogger::Error(errorMessage);
-		return;
+		return false;
 	}
 	std::vector<PluginForFile::PipelineItem> updatedExpressions;
 	for (const auto& pipelineItem : expressions)
@@ -398,8 +397,55 @@ void CMergeDoc::ResetIgnoredColumnsInComparison()
 			continue;
 		updatedExpressions.push_back(pipelineItem);
 	}
-	prediffer.SetPluginPipeline(PluginForFile::MakePluginPipeline(updatedExpressions));
+	pipeline = PluginForFile::MakePluginPipeline(updatedExpressions);
+	return true;
+}
+
+void CMergeDoc::IgnoreColumnInComparison(int column, const String& panePrefix, bool add)
+{
+	PrediffingInfo prediffer;
+	GetPrediffer(&prediffer);
+	String pipeline = prediffer.GetPluginPipeline();
+	if (!ToggleColumnExpressionInPipeline(pipeline, column, panePrefix, add))
+		return;
+	prediffer.SetPluginPipeline(pipeline);
 	SetPrediffer(&prediffer);
+	FlushAndRescan(true);
+}
+
+void CMergeDoc::ResetIgnoredColumnsInComparison()
+{
+	PrediffingInfo prediffer;
+	GetPrediffer(&prediffer);
+	String pipeline = prediffer.GetPluginPipeline();
+	if (!RemoveColumnExpressionsFromPipeline(pipeline))
+		return;
+	prediffer.SetPluginPipeline(pipeline);
+	SetPrediffer(&prediffer);
+	FlushAndRescan(true);
+}
+
+void CMergeDoc::ExcludeColumnFromAlignment(int column, const String& panePrefix, bool add)
+{
+	AligningInfo aligner;
+	GetAligner(&aligner);
+	String pipeline = aligner.GetPluginPipeline();
+	if (!ToggleColumnExpressionInPipeline(pipeline, column, panePrefix, add))
+		return;
+	aligner.SetPluginPipeline(pipeline);
+	SetAligner(&aligner);
+	FlushAndRescan(true);
+}
+
+void CMergeDoc::ResetExcludedColumnsFromAlignment()
+{
+	AligningInfo aligner;
+	GetAligner(&aligner);
+	String pipeline = aligner.GetPluginPipeline();
+	if (!RemoveColumnExpressionsFromPipeline(pipeline))
+		return;
+	aligner.SetPluginPipeline(pipeline);
+	SetAligner(&aligner);
 	FlushAndRescan(true);
 }
 
@@ -408,6 +454,23 @@ const PrediffingInfo* CMergeDoc::GetPrediffer() const
 	static PrediffingInfo infoPrediffer;
 	m_diffWrapper.GetPrediffer(&infoPrediffer);
 	return &infoPrediffer;
+}
+
+void CMergeDoc::SetAligner(const AligningInfo* infoAligner)
+{
+	m_diffWrapper.SetAligner(infoAligner);
+}
+
+void CMergeDoc::GetAligner(AligningInfo* infoAligner) const
+{
+	m_diffWrapper.GetAligner(infoAligner);
+}
+
+const AligningInfo* CMergeDoc::GetAligner() const
+{
+	static AligningInfo infoAligner;
+	m_diffWrapper.GetAligner(&infoAligner);
+	return &infoAligner;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -540,6 +603,7 @@ int CMergeDoc::Rescan(bool &bBinary, IDENTLEVEL &identical,
 
 	// Set up DiffWrapper
 	m_diffWrapper.GetOptions(&diffOptions);
+	m_diffWrapper.SetCreateDiffList(true);
 
 	// Clear diff list
 	m_diffList.Clear();
@@ -571,11 +635,12 @@ int CMergeDoc::Rescan(bool &bBinary, IDENTLEVEL &identical,
 			SaveBuffForDiff(*m_ptBuf[nBuffer], m_tempFiles[nBuffer].GetPath());
 		}
 
-		m_diffWrapper.SetCreateDiffList(&m_diffList);
-		diffSuccess = m_diffWrapper.RunFileDiff();
+		DiffResult diffResult = m_diffWrapper.RunFileDiff();
+		m_diffList = std::move(diffResult.Diffs());
+		diffSuccess = diffResult.Succeeded();
 
 		// Read diff-status
-		m_diffWrapper.GetDiffStatus(&status);
+		status = diffResult.Status();
 		if (bBinary) // believe caller if we were told these are binaries
 			status.bBinaries = true;
 	}
@@ -594,14 +659,13 @@ int CMergeDoc::Rescan(bool &bBinary, IDENTLEVEL &identical,
 				SaveBuffForDiff(*m_ptBuf[nBuffer], m_tempFiles[nBuffer].GetPath(), 
 					nStartLine[nBuffer], nLines[nBuffer]);
 			}
-			DiffList templist;
-			templist.Clear();
-			m_diffWrapper.SetCreateDiffList(&templist);
-			diffSuccess = m_diffWrapper.RunFileDiff();
+			DiffResult diffResult = m_diffWrapper.RunFileDiff();
+			diffSuccess = diffResult.Succeeded();
 			for (nBuffer = 0; nBuffer < m_nBuffers; nBuffer++)
 				nRealLine[nBuffer] = m_ptBuf[nBuffer]->ComputeRealLine(nStartLine[nBuffer]);
 
 			// Correct the comparison results made by diffutils if the first file separated by the sync point is an empty file.
+			DiffList& templist = diffResult.Diffs();
 			if (i == 0 && templist.GetSize() > 0)
 			{
 				for (nBuffer = 0; nBuffer < m_nBuffers; nBuffer++)
@@ -636,24 +700,22 @@ int CMergeDoc::Rescan(bool &bBinary, IDENTLEVEL &identical,
 				nStartLine[nBuffer] += nLines[nBuffer];
 
 			// Read diff-status
-			DIFFSTATUS status_part;
-			m_diffWrapper.GetDiffStatus(&status_part);
+			const DIFFSTATUS& status_part = diffResult.Status();
 			if (bBinary) // believe caller if we were told these are binaries
 				status.bBinaries = true;
 			status.MergeStatus(status_part);
 		}
-		m_diffWrapper.SetCreateDiffList(&m_diffList);
 	}
 
 	// If one file has EOL before EOF and other not...
-	if (std::count(status.bMissingNL, status.bMissingNL + m_nBuffers, status.bMissingNL[0]) < m_nBuffers)
+	if (std::count(status.bMissingNL.begin(), status.bMissingNL.begin() + m_nBuffers, status.bMissingNL[0]) < m_nBuffers)
 	{
 		// ..last DIFFRANGE of file which has EOL must be
 		// fixed to contain last line too
-		int lineCount[3] = { 0,0,0 };
+		std::array<int, 3> lineCount = { 0,0,0 };
 		for (nBuffer = 0; nBuffer < m_nBuffers; nBuffer++)
 			lineCount[nBuffer] = m_ptBuf[nBuffer]->GetLineCount();
-		m_diffWrapper.FixLastDiffRange(m_nBuffers, lineCount, status.bMissingNL, diffOptions.bIgnoreBlankLines);
+		m_diffWrapper.FixLastDiffRange(m_diffList, m_nBuffers, lineCount, status.bMissingNL, diffOptions.bIgnoreBlankLines);
 	}
 
 	// set identical/diff result as recorded by diffutils
@@ -1318,10 +1380,13 @@ BOOL CMergeDoc::SaveModified()
  */
 void CMergeDoc::SetCurrentDiff(int nDiff)
 {
+	const int nCurDiffOld = m_nCurDiff;
 	if (nDiff >= 0 && nDiff <= m_diffList.LastSignificantDiff())
 		m_nCurDiff = nDiff;
 	else
 		m_nCurDiff = -1;
+	if (nCurDiffOld != m_nCurDiff)
+		m_CurWordDiff = { m_nCurDiff, static_cast<size_t>(-1), -1 };
 }
 
 /**
@@ -1637,7 +1702,9 @@ void CMergeDoc::OnUpdateStatusRO(CCmdUI* pCmdUI)
 void CMergeDoc::OnUpdateStatusNum(CCmdUI* pCmdUI) 
 {
 	const DiffList::DiffCounts counts = m_diffList.GetDiffCounts(GetCurrentDiff());
-	const String s = MergeTextFormatter::GetDiffStatusString(counts.currentSignificantIndex, counts.significant, counts.ignored);
+	const String s = MergeTextFormatter::GetDiffStatusString(
+		counts.currentSignificantIndex, counts.significant, counts.ignored,
+		static_cast<int>(m_CurWordDiff.nWordDiff), static_cast<int>(m_CurWordDiff.nWordDiffCount));
 	pCmdUI->SetText(s.c_str());
 }
 
@@ -1965,6 +2032,28 @@ std::pair<std::unique_ptr<CDiffContext>, std::unique_ptr<DIFFITEM>> CMergeDoc::C
 	}
 	auto result = std::make_pair<std::unique_ptr<CDiffContext>, std::unique_ptr<DIFFITEM>>(std::make_unique<CDiffContext>(paths, CMP_CONTENT), std::move(pdi));
 	return result;
+}
+
+void CMergeDoc::SetDisplayLineFilter(const String& filter)
+{
+	m_displayFilterHelper.SetStringOrExpression(filter);
+}
+
+void CMergeDoc::SyncDisplayLineFilterUI()
+{
+	if (CMergeEditFrame* pFrame = GetParentFrame())
+	{
+		pFrame->ShowFilterBar();
+		if (auto* pFilterBar = pFrame->GetFilterBar())
+		{
+			const String& filter = m_displayFilterHelper.GetStringOrExpression();
+			pFilterBar->SetDlgItemText(IDC_FILTERFILE_MASK, filter);
+			if (CWnd* pFilterCtrl = pFilterBar->GetDlgItem(IDC_FILTERFILE_MASK))
+				pFilterBar->SendMessage(WM_COMMAND, MAKEWPARAM(IDC_FILTERFILE_MASK, CBN_EDITCHANGE), reinterpret_cast<LPARAM>(pFilterCtrl->GetSafeHwnd()));
+			if (!filter.empty() && m_displayFilterHelper.GetFilterExpression().errorCode == 0)
+				pFilterBar->SetFilterApplied(true);
+		}
+	}
 }
 
 void CMergeDoc::HideLines()
@@ -2475,8 +2564,9 @@ void CMergeDoc::SetTableProperties()
 	int nTableFileIndex = -1;
 	if (m_pTablePropsPrepared)
 	{
-		nTableFileIndex = 0;
-		tableProps[0] = *m_pTablePropsPrepared;
+		const int pane = std::clamp(m_nTablePropsPreparedPane, 0, m_nBuffers - 1);
+		nTableFileIndex = pane;
+		tableProps[pane] = *m_pTablePropsPrepared;
 	}
 	else
 	{
@@ -2509,6 +2599,8 @@ void CMergeDoc::SetTableProperties()
 		}
 		m_diffWrapper.SetTableProps(nBuffer, GetCurrentTableProperties(nBuffer));
 	}
+	m_pTablePropsPrepared.reset();
+	m_nTablePropsPreparedPane = 0;
 	m_documentType = m_ptBuf[0]->GetTableEditing() ? IMergeDoc::DocumentType::Table : IMergeDoc::DocumentType::Text;
 }
 
@@ -2626,7 +2718,9 @@ bool CMergeDoc::OpenDocs(int nFiles, const FileLocation ifileloc[],
 {
 	PrediffingInfo prediffer;
 	m_diffWrapper.GetPrediffer(&prediffer);
-	MergeLogger::LogComparisonStart(nFiles, ifileloc, strDesc, &m_infoUnpacker, &prediffer);
+	AligningInfo aligner;
+	m_diffWrapper.GetAligner(&aligner);
+	MergeLogger::LogComparisonStart(nFiles, ifileloc, strDesc, &m_infoUnpacker, &prediffer, &aligner);
 
 	CWaitCursor waitstatus;
 	IDENTLEVEL identical = IDENTLEVEL::NONE;
@@ -2737,6 +2831,22 @@ bool CMergeDoc::OpenDocs(int nFiles, const FileLocation ifileloc[],
 	{
 		// Set read-only statuses
 		m_ptBuf[nBuffer]->SetReadOnly(bRO[nBuffer]);
+	}
+
+	// A pane without a file (e.g. the missing side of a left-only or right-only item)
+	// is created empty with the default EOL style. Use the EOL style of the first
+	// loaded file for it instead, so that the check below does not complain about
+	// an empty pane, and a file saved from that pane keeps the EOL style of the original.
+	const int nFirstFileBuffer = static_cast<int>(std::find_if(m_nBufferType, m_nBufferType + m_nBuffers,
+		[](BUFFERTYPE type) { return type != BUFFERTYPE::UNNAMED; }) - m_nBufferType);
+	if (nFirstFileBuffer < m_nBuffers)
+	{
+		const CRLFSTYLE nCrlfStyle = m_ptBuf[nFirstFileBuffer]->GetCRLFMode();
+		for (nBuffer = 0; nBuffer < m_nBuffers; nBuffer++)
+		{
+			if (m_nBufferType[nBuffer] == BUFFERTYPE::UNNAMED)
+				m_ptBuf[nBuffer]->SetCRLFMode(nCrlfStyle);
+		}
 	}
 
 	// Check the EOL sensitivity option (do it before Rescan)
@@ -2897,13 +3007,19 @@ bool CMergeDoc::ChangeFile(int nBuffer, const String& path, const String& descri
 	strDesc[nBuffer] = description;
 	fileloc[nBuffer].setPath(path);
 	fileloc[nBuffer].encoding = codepage_detect::Guess(path, GetOptionsMgr()->GetInt(OPT_CP_DETECT));
+	if (m_ptBuf[nBuffer]->GetTableEditing())
+		SetPreparedTableProperties(GetCurrentTableProperties(nBuffer), nBuffer);
 
 	bool filenameChanged = path != m_filePaths[nBuffer];
 	auto columnWidths = m_ptBuf[nBuffer]->GetColumnWidths();
 	int nActivePane = GetActiveMergeView()->m_nThisPane;
 	
 	if (!OpenDocs(m_nBuffers, fileloc, bRO, strDesc))
+	{
+		m_pTablePropsPrepared.reset();
+		m_nTablePropsPreparedPane = 0;
 		return false;
+	}
 	
 	// Restore column widths and active pane changed by OpenDocs to their previous state
 	if (!filenameChanged)
@@ -3162,6 +3278,12 @@ void CMergeDoc::OnFileReload()
 {
 	if (!PromptAndSaveIfNeeded(true))
 		return;
+
+	// FIXME: Workaround for #2685. Loading maps the files into memory. If one of
+	// them is the settings file, pending writes to it would fail to truncate it
+	// and leave garbage at its end. Remove this once INI files are saved to a
+	// temporary file and replaced with the original.
+	GetOptionsMgr()->FlushOptions();
 	
 	FileLocation fileloc[3];
 	bool bRO[3]{};
@@ -3219,7 +3341,7 @@ void CMergeDoc::OnOpenWithUnpacker()
 	nID = GetOptionsMgr()->GetBool(OPT_PLUGINS_OPEN_IN_SAME_FRAME_TYPE) ? nID : -nID;
 
 	if (GetMainFrame()->DoFileOrFolderOpen(&paths, dwFlags, strDesc, _T(""),
-		nullptr, &infoUnpacker, nullptr, nID))
+		nullptr, &infoUnpacker, nullptr, nullptr, nID))
 		GetParentFrame()->DestroyWindow();
 }
 
@@ -3235,6 +3357,20 @@ void CMergeDoc::OnApplyPrediffer()
 		return;
 	prediffer.SetPluginPipeline(dlg.GetPluginPipeline());
 	SetPrediffer(&prediffer);
+	FlushAndRescan(true);
+}
+
+void CMergeDoc::OnApplyAligner()
+{
+	AligningInfo aligner;
+	GetAligner(&aligner);
+	CSelectPluginDlg dlg(aligner.GetPluginPipeline(),
+		strutils::join(m_filePaths.begin(), m_filePaths.end(), _T("|")),
+		CSelectPluginDlg::PluginType::Aligner, false);
+	if (dlg.DoModal() != IDOK)
+		return;
+	aligner.SetPluginPipeline(dlg.GetPluginPipeline());
+	SetAligner(&aligner);
 	FlushAndRescan(true);
 }
 
@@ -3266,6 +3402,30 @@ void CMergeDoc::OnPrediffer(UINT nID )
 	
 	// update the prediffer and rescan
 	SetPrediffer(&infoPrediffer);
+
+	FlushAndRescan(true);
+}
+
+void CMergeDoc::OnUpdateAligner(CCmdUI* pCmdUI)
+{
+	PluginMenu::UpdateMenu(pCmdUI);
+	pCmdUI->Enable(!m_bResultBuilt);
+}
+
+/**
+ * @brief Handler for all aligner choices, including ID_ALIGN_MANUAL, ID_ALIGN_AUTO, ID_NO_ALIGNER, & specific prediffers
+ */
+void CMergeDoc::OnAligner(UINT nID )
+{
+	AligningInfo infoAligner;
+	GetAligner(&infoAligner);
+
+	// build a AligningInfo structure fom the ID
+	infoAligner.SetPluginPipeline(
+		PluginMenu::GetPluginPipelineByMenuId(&infoAligner, nID, FileTransform::AlignerEventNames, ID_ALIGNERS_FIRST));
+	
+	// update the aligner and rescan
+	SetAligner(&infoAligner);
 
 	FlushAndRescan(true);
 }
@@ -3373,7 +3533,7 @@ void CMergeDoc::OnFileRecompareAs(UINT nID)
 	}
 
 	if (GetMainFrame()->DoFileOrFolderOpen(&m_filePaths, dwFlags, strDesc, _T(""),
-		nullptr, &infoUnpacker, nullptr, nID))
+		nullptr, &infoUnpacker, nullptr, nullptr, nID))
 		GetParentFrame()->DestroyWindow();
 }
 

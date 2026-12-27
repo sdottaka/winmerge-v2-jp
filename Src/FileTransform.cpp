@@ -426,6 +426,40 @@ bool PluginForFile::Validate(String& errorMessage) const
 	return errorMessage.empty();
 }
 
+void PluginForFile::SwapPanes(int index1, int index2)
+{
+	if (index1 == index2 || index1 < 0 || index2 < 0 || index1 >= 8 || index2 >= 8)
+		return;
+	if (m_PluginPipeline.empty() || m_PluginPipeline == _T("<Automatic>"))
+		return;
+
+	String errorMessage;
+	auto list = ParsePluginPipeline(errorMessage);
+	if (!errorMessage.empty() || list.empty())
+		return;
+
+	const uint8_t mask1 = static_cast<uint8_t>(1 << index1);
+	const uint8_t mask2 = static_cast<uint8_t>(1 << index2);
+	bool changed = false;
+
+	for (auto& item : list)
+	{
+		uint8_t& targetFlags = std::visit([](auto& v) -> uint8_t& { return v.targetFlags; }, item);
+		if (targetFlags == 0xff)
+			continue;
+		const bool bit1 = (targetFlags & mask1) != 0;
+		const bool bit2 = (targetFlags & mask2) != 0;
+		if (bit1 != bit2)
+		{
+			targetFlags ^= (mask1 | mask2);
+			changed = true;
+		}
+	}
+
+	if (changed)
+		m_PluginPipeline = MakePluginPipeline(list);
+}
+
 template <typename PluginTuple, typename ExpandFunc>
 static bool ExpandPluginAliases(
 	const String& aliasEvent, std::vector<PluginTuple>& plugins, String& errorMessage, int stack, ExpandFunc&& expandFunc)
@@ -509,6 +543,28 @@ struct PrediffPluginTraits
 	static String NotThisKindMessage(const String& pluginName)
 	{
 		return strutils::format_string1(_("'%1' is not a prediffer plugin"), pluginName);
+	}
+};
+
+struct AlignPluginTraits
+{
+	static const std::vector<std::pair<const wchar_t*, bool>>& LookupChain()
+	{
+		static const std::vector<std::pair<const wchar_t*, bool>> chain = {
+			{ L"FILE_ALIGN", false },
+			{ L"ALIAS_ALIGN", false },
+			{ L"BUFFER_ALIGN", true },
+		};
+		return chain;
+	}
+	static const String& AliasEvent()
+	{
+		static const String event = _T("ALIAS_ALIGN");
+		return event;
+	}
+	static String NotThisKindMessage(const String& pluginName)
+	{
+		return strutils::format_string1(_("'%1' is not an aligner plugin"), pluginName);
 	}
 };
 
@@ -1386,6 +1442,94 @@ bool PrediffingInfo::Validate(String& errorMessage) const
 	return errorMessage.empty();
 }
 
+bool AligningInfo::GetAlignPlugin(const String& filteredFilenames, bool bReverse,
+	std::vector<std::tuple<PluginInfo*, std::vector<String>, uint8_t, std::vector<String>, bool>>& plugins,
+	String* pPluginPipelineResolved, String& errorMessage, int stack) const
+{
+	auto result = PluginForFile::ParsePluginPipeline(m_PluginPipeline, errorMessage);
+	if (!errorMessage.empty())
+		return false;
+
+	return ResolvePluginPipeline<AlignPluginTraits>(result, filteredFilenames, bReverse,
+		plugins, pPluginPipelineResolved, errorMessage, stack,
+		[&](const String& pipeline, auto& newPlugins, String& error, int nextStack)
+		{
+			return AligningInfo(pipeline).GetAlignPlugin(filteredFilenames, bReverse, newPlugins, nullptr, error, nextStack);
+		});
+}
+
+bool AligningInfo::Aligning(int target, String& filepath, bool bMayOverwrite, const PluginPipelineContext& context)
+{
+	if (m_PluginPipeline.empty())
+		return true;
+
+	String errorMessage;
+	std::vector<std::tuple<PluginInfo*, std::vector<String>, uint8_t, std::vector<String>, bool>> plugins;
+	if (!GetAlignPlugin(context.filteredFilenames, false, plugins, &m_PluginPipeline, errorMessage))
+	{
+		AppErrorMessageBox(errorMessage);
+		return false;
+	}
+	for (const auto& [plugin, expressions, targetFlags, args, bWithFile] : plugins)
+	{
+		if (!isTargetInFlags(target, targetFlags))
+			continue;
+		if (!expressions.empty())
+		{
+			filepath = ApplyFilterExpressionsToFile(target, filepath, context, bMayOverwrite, expressions, errorMessage);
+			if (!errorMessage.empty())
+			{
+				AppErrorMessageBox(errorMessage);
+				return false;
+			}
+			continue;
+		}
+		storageForPlugins bufferData;
+		bufferData.SetDataFileUnknown(filepath, bMayOverwrite);
+		LPDISPATCH piScript = plugin->m_lpDispatch;
+		Poco::FastMutex::ScopedLock lock(g_mutex);
+		if (!SetPluginVariablesAndArguments(plugin, piScript, args, context.variables))
+			return false;
+		bool handled = false;
+		if (bWithFile)
+		{
+			String srcFileName = bufferData.GetDataFile();
+			String dstFileName = bufferData.GetDestFileName();
+			handled = plugin::InvokePrediffFile(srcFileName, dstFileName, bufferData.GetNChanged(), piScript);
+			if (handled)
+				bufferData.ValidateNewFile();
+		}
+		else
+		{
+			BSTR* data = bufferData.GetDataBufferUnicode();
+			if (data == nullptr)
+				return false;
+			handled = plugin::InvokePrediffBuffer(*data, bufferData.GetNChanged(), piScript);
+			if (handled)
+				bufferData.ValidateNewBuffer();
+		}
+		if (!handled)
+			return false;
+		if (bufferData.GetNChangedValid() > 0 && !bufferData.SaveAsFile(filepath))
+			return false;
+	}
+	return true;
+}
+
+bool AligningInfo::Validate(String& errorMessage) const
+{
+	std::vector<std::tuple<PluginInfo*, std::vector<String>, uint8_t, std::vector<String>, bool>> plugins;
+	if (!GetAlignPlugin(_T(""), false, plugins, nullptr, errorMessage))
+		return false;
+	for (auto& [plugin, expressions, targetFlags, args, bWithFile] : plugins)
+	{
+		String errorMessage2;
+		if (!ValidateExpressions(expressions, errorMessage2))
+			errorMessage += (errorMessage.empty() ? _T("") : _T("\n")) + errorMessage2;
+	}
+	return errorMessage.empty();
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // transformation text
 
@@ -1520,6 +1664,7 @@ namespace FileTransform
 
 bool AutoUnpacking = false;
 bool AutoPrediffing = false;
+bool AutoAligning = false;
 
 ////////////////////////////////////////////////////////////////////////////////
 

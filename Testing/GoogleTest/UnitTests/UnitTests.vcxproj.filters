@@ -114,6 +114,9 @@
     <ClCompile Include="..\..\..\Src\Common\RegKey.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\Src\Common\IniOptionsMgr.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\Src\Common\RegOptionsMgr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -153,6 +156,9 @@
     <ClCompile Include="..\markdown\markdown_test.cpp">
       <Filter>Tests</Filter>
     </ClCompile>
+    <ClCompile Include="..\Parsers\fsharp_test.cpp">
+      <Filter>Tests</Filter>
+    </ClCompile>
     <ClCompile Include="..\CmdLine\MergeCmdLine_test.cpp">
       <Filter>Tests</Filter>
     </ClCompile>
@@ -181,6 +187,9 @@
       <Filter>Tests</Filter>
     </ClCompile>
     <ClCompile Include="..\ProjectFile\ProjectFile_test_SimpleRight.cpp">
+      <Filter>Tests</Filter>
+    </ClCompile>
+    <ClCompile Include="..\OptionsMgr\IniOptionsMgr_test.cpp">
       <Filter>Tests</Filter>
     </ClCompile>
     <ClCompile Include="..\OptionsMgr\RegOptionsMgr_test.cpp">
@@ -276,8 +285,14 @@
     <ClCompile Include="..\..\..\Src\MovedBlocks.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\ConflictFileParser\ConflictFileParser_test.cpp">
+      <Filter>Tests</Filter>
+    </ClCompile>
     <ClCompile Include="..\DiffWrapper\DiffWrapper_test.cpp">
       <Filter>Tests</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Src\ConflictFileParser.cpp">
+      <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\Src\DiffWrapper.cpp">
       <Filter>Source Files</Filter>
@@ -377,6 +392,9 @@
     <ClInclude Include="..\..\..\Src\Common\coretools.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\Src\ConflictFileParser.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\Src\DirItem.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -441,6 +459,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\Src\Common\RegKey.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Src\Common\IniOptionsMgr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\Src\Common\RegOptionsMgr.h">

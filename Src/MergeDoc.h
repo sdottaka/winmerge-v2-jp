@@ -115,6 +115,7 @@ struct CurrentWordDiff
 	int nPane;
 	CEPoint ptStart;
 	CEPoint ptEnd;
+	size_t nWordDiffCount = 0;
 };
 
 struct IDirDoc;
@@ -166,6 +167,8 @@ public:
 	void UpdateHeaderActivity(int pane, bool bActivate);
 	void RefreshOptions();
 	void UpdateResources();
+	void SetDisplayLineFilter(const String& filter);
+	void SyncDisplayLineFilterUI();
 	bool OpenDocs(int nFiles, const FileLocation fileloc[],
 		const bool bRO[], const String strDesc[]);
 	int LoadFile(const String& sFileName, int nBuffer, bool& readOnly, const FileTextEncoding& encoding);
@@ -205,8 +208,14 @@ public:
 	void SetPrediffer(const PrediffingInfo* infoPrediffer);
 	void GetPrediffer(PrediffingInfo* infoPrediffer) const;
 	const PrediffingInfo* GetPrediffer() const override;
+	void SetAligner(const AligningInfo* infoAligner);
+	void GetAligner(AligningInfo* infoAligner) const;
+	const AligningInfo* GetAligner() const override;
+	void OnApplyAligner();
 	void IgnoreColumnInComparison(int column, const String& panePrefix, bool add);
 	void ResetIgnoredColumnsInComparison();
+	void ExcludeColumnFromAlignment(int column, const String& panePrefix, bool add);
+	void ResetExcludedColumnsFromAlignment();
 	const EditorScriptInfo* GetEditorScript() const override { return &m_editorScriptInfo; };
 	void AddMergeViews(CMergeEditSplitterView* pMergeEditSplitterView, CMergeEditView* pView[3]);
 	void RemoveMergeViews(CMergeEditSplitterView* pMergeEditSplitterView);
@@ -325,7 +334,7 @@ public:
 	std::vector<WordDiff> GetWordDiffArrayInRange(const int begin[3], const int end[3], bool ignoreDiffOptions = false, int pane1 = -1, int pane2 = -1);
 	void ClearWordDiffCache(int nDiff = -1);
 private:
-	void Computelinediff(CMergeEditView *pView, std::pair<CEPoint, CEPoint> rc[], bool bReversed);
+	CurrentWordDiff Computelinediff(CMergeEditView *pView, std::pair<CEPoint, CEPoint> rc[], bool bReversed);
 	std::map<int, std::vector<WordDiff> > m_cacheWordDiffs;
 // End MergeDocLineDiffs.cpp
 
@@ -449,7 +458,7 @@ public:
 	void SetEnableTableEditing(std::optional<bool> bEnableTableEditing) { m_bEnableTableEditing = bEnableTableEditing; }
 	static TableProps MakeTablePropertiesByFileName(const String& path, const std::optional<bool>& enableTableEditing, bool showDialog = true);
 	const TableProps* GetPreparedTableProperties() const { return m_pTablePropsPrepared.get(); }
-	void SetPreparedTableProperties(const TableProps& props) { m_pTablePropsPrepared.reset(new TableProps(props)); }
+	void SetPreparedTableProperties(const TableProps& props, int pane = 0) { m_pTablePropsPrepared.reset(new TableProps(props)); m_nTablePropsPreparedPane = pane; }
 	TableProps GetCurrentTableProperties(int pane) const;
 
 	void SetTextType(int textType, int pane = -1);
@@ -504,6 +513,7 @@ protected:
 	bool m_bAutoMerged;
 	std::optional<bool> m_bEnableTableEditing;
 	std::unique_ptr<TableProps> m_pTablePropsPrepared;
+	int m_nTablePropsPreparedPane = 0;
 	std::unique_ptr<CLineFilterHelperMenu> m_pFilterMenu;
 	/**
 	 * Are automatic rescans enabled?
@@ -580,6 +590,8 @@ protected:
 	afx_msg void OnUpdateRefresh(CCmdUI* pCmdUI);
 	afx_msg void OnUpdatePrediffer(CCmdUI* pCmdUI);
 	afx_msg void OnPrediffer(UINT nID);
+	afx_msg void OnUpdateAligner(CCmdUI* pCmdUI);
+	afx_msg void OnAligner(UINT nID);
 	afx_msg void OnScriptsForCopying(UINT nID);
 	afx_msg void OnUpdateScriptsForCopying(CCmdUI* pCmdUI);
 	afx_msg void OnSelectEditorScriptForCopying();

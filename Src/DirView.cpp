@@ -366,10 +366,12 @@ BEGIN_MESSAGE_MAP(CDirView, CListView)
 	// Context menu -> Left/Middle/Right Shell Menu
 	ON_COMMAND_RANGE(ID_DIR_SHELL_CONTEXT_MENU_LEFT, ID_DIR_SHELL_CONTEXT_MENU_ALL, OnCtxtDirShellContextMenu)
 	// Context menu -> Plugin settings
-	ON_COMMAND_RANGE(ID_PREDIFFER_SETTINGS_NONE, ID_PREDIFFER_SETTINGS_SELECT, OnPluginSettings)
 	ON_COMMAND_RANGE(ID_UNPACKER_SETTINGS_NONE, ID_UNPACKER_SETTINGS_SELECT, OnPluginSettings)
-	ON_UPDATE_COMMAND_UI_RANGE(ID_PREDIFFER_SETTINGS_NONE, ID_PREDIFFER_SETTINGS_SELECT, OnUpdatePluginMode)
+	ON_COMMAND_RANGE(ID_PREDIFFER_SETTINGS_NONE, ID_PREDIFFER_SETTINGS_SELECT, OnPluginSettings)
+	ON_COMMAND_RANGE(ID_ALIGNER_SETTINGS_NONE, ID_ALIGNER_SETTINGS_SELECT, OnPluginSettings)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_UNPACKER_SETTINGS_NONE, ID_UNPACKER_SETTINGS_SELECT, OnUpdatePluginMode)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_PREDIFFER_SETTINGS_NONE, ID_PREDIFFER_SETTINGS_SELECT, OnUpdatePluginMode)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_ALIGNER_SETTINGS_NONE, ID_ALIGNER_SETTINGS_SELECT, OnUpdatePluginMode)
 	// Context menu -> Copy Filenames
 	ON_COMMAND(ID_DIR_COPY_FILENAMES, OnCopyFilenames)
 	ON_UPDATE_COMMAND_UI(ID_DIR_COPY_FILENAMES, OnUpdateCopyFilenames)
@@ -1318,7 +1320,32 @@ void CDirView::OnColumnClick(NMHDR *pNMHDR, LRESULT *pResult)
 		GetOptionsMgr()->SaveOption(OPT_DIRVIEW_SORT_ASCENDING, bSortAscending);
 	}
 
+	// The list view is owner-data, so it tracks the selection, the focus and
+	// the selection mark by index. Move them along with their items.
+	const int count = static_cast<int>(m_listViewItems.size());
+	const auto keyAt = [&](int i) { return (i >= 0 && i < count) ? m_listViewItems[i].lParam : 0; };
+	const LPARAM focusedKey = keyAt(GetFocusedItem());
+	const LPARAM markKey = keyAt(m_pList->GetSelectionMark());
+	std::unordered_set<LPARAM> selectedKeys;
+	for (int i = -1; (i = m_pList->GetNextItem(i, LVNI_SELECTED)) != -1;)
+		selectedKeys.insert(keyAt(i));
+
 	SortColumnsAppropriately();
+
+	// Start from the state most items have and flip the others, so that
+	// sorting with nearly nothing or nearly everything selected stays cheap.
+	const bool most = selectedKeys.size() > m_listViewItems.size() / 2;
+	m_pList->SetItemState(-1, most ? LVIS_SELECTED : 0, LVIS_SELECTED);
+	for (int i = 0; i < count; i++)
+	{
+		const LPARAM key = keyAt(i);
+		if ((selectedKeys.count(key) != 0) != most)
+			m_pList->SetItemState(i, most ? 0 : LVIS_SELECTED, LVIS_SELECTED);
+		if (key == focusedKey)
+			m_pList->SetItemState(i, LVIS_FOCUSED, LVIS_FOCUSED);
+		if (key == markKey)
+			m_pList->SetSelectionMark(i);
+	}
 	*pResult = 0;
 }
 
@@ -1515,7 +1542,7 @@ void CDirView::OpenParentDirectory(CDirDoc *pDocOpen)
 			for (int nIndex = 0; nIndex < pathsParent.GetSize(); ++nIndex)
 				dwFlags[nIndex] = FFILEOPEN_NOMRU | (pDoc->GetReadOnly(nIndex) ? FFILEOPEN_READONLY : 0);
 			CMainFrame::OpenFolderParams openFolderParams(GetDiffContext().m_bRecursive);
-			GetMainFrame()->DoFileOrFolderOpen(&pathsParent, dwFlags, nullptr, _T(""), (GetAsyncKeyState(VK_CONTROL) & 0x8000) ? nullptr : pDocOpen, nullptr, nullptr, 0, &openFolderParams);
+			GetMainFrame()->DoFileOrFolderOpen(&pathsParent, dwFlags, nullptr, _T(""), (GetAsyncKeyState(VK_CONTROL) & 0x8000) ? nullptr : pDocOpen, nullptr, nullptr, nullptr, 0, &openFolderParams);
 		}
 		[[fallthrough]];
 	case AllowUpwardDirectory::No:
@@ -1611,13 +1638,13 @@ void CDirView::Open(CDirDoc *pDoc, const PathContext& paths, fileopenflags_t dwF
 		// Don't add folders to MRU
 		CMainFrame::OpenFolderParams openFolderParams(GetDiffContext().m_bRecursive);
 		GetMainFrame()->DoFileOrFolderOpen(&paths, dwFlags, nullptr, _T(""),
-			((GetAsyncKeyState(VK_CONTROL) & 0x8000) || GetDiffContext().m_bRecursive) ? nullptr : pDoc, nullptr, nullptr, 0, &openFolderParams);
+			((GetAsyncKeyState(VK_CONTROL) & 0x8000) || GetDiffContext().m_bRecursive) ? nullptr : pDoc, nullptr, nullptr, nullptr, 0, &openFolderParams);
 	}
 	else if (HasZipSupport() && std::count_if(paths.begin(), paths.end(), ArchiveGuessFormat) == paths.GetSize())
 	{
 		// Open archives, not adding paths to MRU
 		CMainFrame::OpenFolderParams openFolderParams(GetDiffContext().m_bRecursive);
-		GetMainFrame()->DoFileOrFolderOpen(&paths, dwFlags, nullptr, _T(""), nullptr, infoUnpacker, nullptr, 0, &openFolderParams);
+		GetMainFrame()->DoFileOrFolderOpen(&paths, dwFlags, nullptr, _T(""), nullptr, infoUnpacker, nullptr, nullptr, 0, &openFolderParams);
 	}
 	else
 	{
@@ -1650,11 +1677,12 @@ void CDirView::Open(CDirDoc *pDoc, const PathContext& paths, fileopenflags_t dwF
 
 		PackingInfo* tmpInfoUnpacker = nullptr;
 		PrediffingInfo* infoPrediffer = nullptr;
+		AligningInfo* infoAligner = nullptr;
 		String filteredFilenames = CDiffContext::GetFilteredFilenames(filteredPaths);
-		GetDiffContext().FetchPluginInfos(filteredFilenames, !infoUnpacker ? &infoUnpacker : &tmpInfoUnpacker, &infoPrediffer);
+		GetDiffContext().FetchPluginInfos(filteredFilenames, !infoUnpacker ? &infoUnpacker : &tmpInfoUnpacker, &infoPrediffer, &infoAligner);
 
 		GetMainFrame()->ShowAutoMergeDoc(0, GetDocument(), paths.GetSize(), fileloc,
-			dwFlags, strDesc, _T(""), infoUnpacker, infoPrediffer);
+			dwFlags, strDesc, _T(""), infoUnpacker, infoPrediffer, infoAligner);
 	}
 }
 
@@ -1880,18 +1908,19 @@ void CDirView::OpenSelectionAs(int sel1, int sel2, int sel3, UINT id)
 	}
 	PackingInfo* infoUnpacker = nullptr;
 	PrediffingInfo* infoPrediffer = nullptr;
-	GetDiffContext().FetchPluginInfos(CDiffContext::GetFilteredFilenames(filteredPaths), &infoUnpacker, &infoPrediffer);
+	AligningInfo* infoAligner = nullptr;
+	GetDiffContext().FetchPluginInfos(CDiffContext::GetFilteredFilenames(filteredPaths), &infoUnpacker, &infoPrediffer, &infoAligner);
 	if (ID_UNPACKERS_FIRST <= id && id <= ID_UNPACKERS_LAST)
 	{
 		PackingInfo infoUnpackerAlt(
 				PluginMenu::GetPluginPipelineByMenuId(nullptr, id, FileTransform::UnpackerEventNames, ID_UNPACKERS_FIRST));
 		CMainFrame::OpenFolderParams openFolderParams(ctxt.m_bRecursive);
 		GetMainFrame()->DoFileOrFolderOpen(&paths, dwFlags, strDesc, _T(""),
-			nullptr, &infoUnpackerAlt, infoPrediffer, 0, &openFolderParams);
+			nullptr, &infoUnpackerAlt, infoPrediffer, infoAligner, 0, &openFolderParams);
 	}
 	else
 	{
-		GetMainFrame()->ShowMergeDoc(id, pDoc, paths.GetSize(), fileloc, dwFlags, strDesc, _T(""), infoUnpacker, infoPrediffer);
+		GetMainFrame()->ShowMergeDoc(id, pDoc, paths.GetSize(), fileloc, dwFlags, strDesc, _T(""), infoUnpacker, infoPrediffer, infoAligner);
 	}
 }
 
@@ -3213,9 +3242,10 @@ void CDirView::OnOpenWithUnpacker()
 	{
 		PackingInfo* infoUnpacker = nullptr;
 		PrediffingInfo* infoPrediffer = nullptr;
+		AligningInfo* infoAligner = nullptr;
 		CDiffContext& ctxt = GetDiffContext();
 		String filteredFilenames = ctxt.GetFilteredFilenames(GetDiffItem(sel));
-		ctxt.FetchPluginInfos(filteredFilenames, &infoUnpacker, &infoPrediffer);
+		ctxt.FetchPluginInfos(filteredFilenames, &infoUnpacker, &infoPrediffer, &infoAligner);
 		// let the user choose a handler
 		CSelectPluginDlg dlg(infoUnpacker->GetPluginPipeline(), filteredFilenames,
 			CSelectPluginDlg::PluginType::Unpacker, false, this);
@@ -3589,35 +3619,47 @@ void CDirView::OnUpdateSelectAll(CCmdUI* pCmdUI)
  */
 void CDirView::OnPluginSettings(UINT nID)
 {
-	bool unpacker = (ID_UNPACKER_SETTINGS_NONE <= nID && nID <= ID_UNPACKER_SETTINGS_SELECT);
+	FileTransform::PluginKind pluginType = FileTransform::PluginKind::Unpacker;
+	if (ID_PREDIFFER_SETTINGS_NONE <= nID && nID <= ID_PREDIFFER_SETTINGS_SELECT)
+		pluginType = FileTransform::PluginKind::Prediffer;
+	else if (ID_ALIGNER_SETTINGS_NONE <= nID && nID <= ID_ALIGNER_SETTINGS_SELECT)
+		pluginType = FileTransform::PluginKind::Aligner;
 	String pluginPipeline;
 	switch (nID)
 	{
-	case ID_PREDIFFER_SETTINGS_NONE:
 	case ID_UNPACKER_SETTINGS_NONE:
+	case ID_PREDIFFER_SETTINGS_NONE:
+	case ID_ALIGNER_SETTINGS_NONE:
 		pluginPipeline.clear();
 		break;
-	case ID_PREDIFFER_SETTINGS_AUTO:
 	case ID_UNPACKER_SETTINGS_AUTO:
+	case ID_PREDIFFER_SETTINGS_AUTO:
+	case ID_ALIGNER_SETTINGS_AUTO:
 		pluginPipeline = _T("<Automatic>");
 		break;
-	case ID_PREDIFFER_SETTINGS_SELECT:
 	case ID_UNPACKER_SETTINGS_SELECT:
+	case ID_PREDIFFER_SETTINGS_SELECT:
+	case ID_ALIGNER_SETTINGS_SELECT:
 		int sel = m_pList->GetNextItem(-1, LVNI_SELECTED);
 		PackingInfo* infoUnpacker = nullptr;
 		PrediffingInfo* infoPrediffer = nullptr;
+		AligningInfo* infoAligner = nullptr;
 		CDiffContext& ctxt = GetDiffContext();
 		String filteredFilenames = ctxt.GetFilteredFilenames(GetDiffItem(sel));
-		ctxt.FetchPluginInfos(filteredFilenames, &infoUnpacker, &infoPrediffer);
-		GetDiffContext().FetchPluginInfos(filteredFilenames, &infoUnpacker, &infoPrediffer);
-		CSelectPluginDlg dlg(unpacker ? infoUnpacker->GetPluginPipeline() : infoPrediffer->GetPluginPipeline(), filteredFilenames,
-			unpacker ? CSelectPluginDlg::PluginType::Unpacker : CSelectPluginDlg::PluginType::Prediffer, false, this);
+		ctxt.FetchPluginInfos(filteredFilenames, &infoUnpacker, &infoPrediffer, &infoAligner);
+		if (pluginType == FileTransform::PluginKind::Unpacker)
+			pluginPipeline = infoUnpacker->GetPluginPipeline();
+		else if (pluginType == FileTransform::PluginKind::Prediffer)
+			pluginPipeline = infoPrediffer->GetPluginPipeline();
+		else
+			pluginPipeline = infoAligner->GetPluginPipeline();
+		CSelectPluginDlg dlg(pluginPipeline, filteredFilenames, pluginType, false, this);
 		if (dlg.DoModal() != IDOK)
 			return;
 		pluginPipeline = dlg.GetPluginPipeline();
 		break;
 	}
-	ApplyPluginPipeline(SelBegin(), SelEnd(), GetDiffContext(), unpacker, pluginPipeline);
+	ApplyPluginPipeline(SelBegin(), SelEnd(), GetDiffContext(), pluginType, pluginPipeline);
 	Invalidate();
 }
 
@@ -3639,12 +3681,18 @@ void CDirView::OnUpdatePluginMode(CCmdUI* pCmdUI)
 	if (pPopup == nullptr)
 		return;
 
-	bool unpacker = (ID_UNPACKER_SETTINGS_NONE <= pCmdUI->m_nID && pCmdUI->m_nID <= ID_UNPACKER_SETTINGS_SELECT);
-	auto counts = CountPluginNoneAutoOthers(SelBegin(), SelEnd(), GetDiffContext(), unpacker);
+	FileTransform::PluginKind pluginType = FileTransform::PluginKind::Unpacker;
+	if (ID_UNPACKER_SETTINGS_NONE <= pCmdUI->m_nID && pCmdUI->m_nID <= ID_UNPACKER_SETTINGS_SELECT)
+		pluginType = FileTransform::PluginKind::Unpacker;
+	else if (ID_PREDIFFER_SETTINGS_NONE <= pCmdUI->m_nID && pCmdUI->m_nID <= ID_PREDIFFER_SETTINGS_SELECT)
+		pluginType = FileTransform::PluginKind::Prediffer;
+	else if (ID_ALIGNER_SETTINGS_NONE <= pCmdUI->m_nID && pCmdUI->m_nID <= ID_ALIGNER_SETTINGS_SELECT)
+		pluginType = FileTransform::PluginKind::Aligner;
+	auto counts = CountPluginNoneAutoOthers(SelBegin(), SelEnd(), GetDiffContext(), pluginType);
 
-	CheckContextMenu(pPopup, unpacker ? ID_UNPACKER_SETTINGS_NONE   : ID_PREDIFFER_SETTINGS_NONE,   (std::get<0>(counts) > 0));
-	CheckContextMenu(pPopup, unpacker ? ID_UNPACKER_SETTINGS_AUTO   : ID_PREDIFFER_SETTINGS_AUTO,   (std::get<1>(counts) > 0));
-	CheckContextMenu(pPopup, unpacker ? ID_UNPACKER_SETTINGS_SELECT : ID_PREDIFFER_SETTINGS_SELECT, (std::get<2>(counts) > 0));
+	CheckContextMenu(pPopup, ID_UNPACKER_SETTINGS_NONE + static_cast<int>(pluginType) * 3, (std::get<0>(counts) > 0));
+	CheckContextMenu(pPopup, ID_UNPACKER_SETTINGS_AUTO + static_cast<int>(pluginType) * 3, (std::get<1>(counts) > 0));
+	CheckContextMenu(pPopup, ID_UNPACKER_SETTINGS_SELECT + static_cast<int>(pluginType) * 3, (std::get<2>(counts) > 0));
 }
 
 /**
@@ -5022,6 +5070,34 @@ void CDirView::OnStatusBarClick(NMHDR* pNMHDR, LRESULT* pResult)
 	default:
 		break;
 	}
+}
+
+void CDirView::ApplyDisplayFileFilter(const String& filter)
+{
+	m_dirfilter.displayFilterHelper.SetMaskOrExpression(filter);
+	SyncDisplayFileFilterUI();
+	Redisplay();
+}
+
+void CDirView::SyncDisplayFileFilterUI()
+{
+	if (CDirFrame* pFrame = GetParentFrame())
+	{
+		pFrame->ShowFilterBar();
+		if (auto* pFilterBar = pFrame->GetFilterBar())
+		{
+			pFilterBar->SetDlgItemText(IDC_FILTERFILE_MASK, m_dirfilter.displayFilterHelper.GetMaskOrExpression());
+			if (CWnd* pFilterCtrl = pFilterBar->GetDlgItem(IDC_FILTERFILE_MASK))
+				pFilterBar->SendMessage(WM_COMMAND, MAKEWPARAM(IDC_FILTERFILE_MASK, CBN_EDITCHANGE), reinterpret_cast<LPARAM>(pFilterCtrl->GetSafeHwnd()));
+			if (!m_dirfilter.displayFilterHelper.GetMaskOrExpression().empty() && m_dirfilter.displayFilterHelper.GetErrorList().empty())
+				pFilterBar->SetFilterApplied(true);
+		}
+	}
+}
+
+void CDirView::SetDisplayFileFilter(const String& filter)
+{
+	m_dirfilter.displayFilterHelper.SetMaskOrExpression(filter);
 }
 
 void CDirView::OnViewDisplayFilterBarApply()
