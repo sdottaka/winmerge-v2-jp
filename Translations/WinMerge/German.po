@@ -14,7 +14,7 @@ msgstr ""
 "Project-Id-Version: WinMerge\n"
 "Report-Msgid-Bugs-To: https://github.com/WinMerge/winmerge/issues/\n"
 "POT-Creation-Date: 2026-11-03 11:36+0000\n"
-"PO-Revision-Date: 2026-12-16 20:32+0100\n"
+"PO-Revision-Date: 2026-12-27 20:40+0100\n"
 "Last-Translator: René Nicolaus <translation at havoc.de>\n"
 "Language-Team: German <winmerge-translate@lists.sourceforge.net>\n"
 "Language: de\n"
@@ -6199,7 +6199,7 @@ msgstr "Befehlszeile"
 #. IDS_TAB_AUTO
 #: Merge.rc:4969
 msgid "Auto"
-msgstr ""
+msgstr "Automatisch"
 
 #. IDS_ERROR_FILE_NOT_FOUND
 #: Merge.rc:4975
@@ -10555,3 +10555,8 @@ msgstr "(Wählen Sie eine Voreinstellung, um das obige Feld auszufüllen)"
 #: Strings.rc:358
 msgid "Reasoning effort"
 msgstr "Denkaufwand"
+
+#: Strings.rc:360
+#, c-format
+msgid "The shortcut target was not found.\r\n\r\nShortcut: %1\r\nTarget: %2"
+msgstr ""
