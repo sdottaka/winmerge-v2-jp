@@ -294,6 +294,22 @@
     <extended-properties value="MenuCaption=Ignore Numbers;GenerateAligner"/>
     <pipeline value="le:regexReplace(Line, &quot;\p{N}+&quot;, &quot;&quot;)"/>
   </plugin>
+  <plugin name="IgnoreFullHalfWidth">
+    <event value="ALIAS_PREDIFF"/>
+    <description value="全角文字と半角文字の違いを無視します"/>
+    <file-filters value="\.nomatch$"/>
+    <is-automatic value="false"/>
+    <extended-properties value="MenuCaption=全角・半角の違いを無視;GenerateAligner"/>
+    <pipeline value="le:toHalfWidth(Line)"/>
+  </plugin>
+  <plugin name="IgnoreHiraganaKatakana">
+    <event value="ALIAS_PREDIFF"/>
+    <description value="ひらがなとカタカナの違いを無視します"/>
+    <file-filters value="\.nomatch$"/>
+    <is-automatic value="false"/>
+    <extended-properties value="MenuCaption=ひらがな・カタカナの違いを無視;GenerateAligner"/>
+    <pipeline value="le:toHiragana(Line)"/>
+  </plugin>
   <plugin name="PreventBlankLineMatch">
     <event value="ALIAS_ALIGN"/>
     <description value="Avoid matching blank lines"/>
