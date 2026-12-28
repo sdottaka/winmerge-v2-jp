@@ -2,6 +2,102 @@
 title: 変更履歴
 ---
 
+### 2026/12/29 2.16.60-jp-4
+
+#### 全般
+
+* 不具合修正: 高 DPI 環境でステータスバーの高さが低い問題を修正した。([PR #3769](https://github.com/WinMerge/winmerge/pull/3769))
+
+* x64版WinMergeに付属するコマンドとして、x64版を使用するようにした。([PR #3805](https://github.com/WinMerge/winmerge/pull/3805))
+
+#### ファイル比較
+
+* 不具合修正: 置換ダイアログで「置換対象」の範囲が変更されたときに「置換」ボタンの状態を更新するようにした。([#2445](https://github.com/WinMerge/winmerge/issues/2445), [PR #3815](https://github.com/WinMerge/winmerge/pull/3815))
+
+* 不具合修正: 末尾に空白がある場合のコメントフィルタリングを修正した。([PR #3822](https://github.com/WinMerge/winmerge/pull/3822))
+
+* 不具合修正: 末尾に改行がないコンフリクトファイルを開くと、Mine側の最終行が失われる問題を修正した。([PR #3855](https://github.com/WinMerge/winmerge/pull/3855))
+
+* 不具合修正: 置換処理で `$<n>` がプレーンテキストとして扱われるようにした。([PR #3857](https://github.com/WinMerge/winmerge/pull/3857))
+
+* 不具合修正: 「すべての空白と改行を無視する」設定が期待通りに動作しない問題を修正した。([#3860](https://github.com/WinMerge/winmerge/issues/3860))
+
+* 不具合修正: 設定情報をINIファイルから読み込んでいる場合、かつそのINIファイルをファイル比較ウインドウで開いている際に設定ウインドウ等で設定変更した場合にINIファイルが破損する問題を修正した。([PR #3859](https://github.com/WinMerge/winmerge/pull/3859))
+
+* 不具合修正: 比較対象のファイルと同じ名前になるバックアップファイルで、比較対象のファイルを上書きしないようにした。([PR #3864](https://github.com/WinMerge/winmerge/pull/3864))
+
+* ステータスバーにインライン差異の位置を表示し、F4キーで移動した差異の位置と連動するようにした。([PR #3835](https://github.com/WinMerge/winmerge/pull/3835))
+
+* ダブルクリックで単語を強調表示するようにした。また、検索ウインドウに「すべてマーク」ボタンを追加した。([PR #3706](https://github.com/WinMerge/winmerge/pull/3706), [PR #3826](https://github.com/WinMerge/winmerge/pull/3826))
+
+* 「削除行を斜線表示」オプションを追加した。([PR #3810](https://github.com/WinMerge/winmerge/pull/3810))
+
+* SQLのシンタックスハイライトで、SQL方言を選択できるようにした。([PR #3675](https://github.com/WinMerge/winmerge/pull/3675), [PR #3770](https://github.com/WinMerge/winmerge/pull/3770))
+
+* F# のシンタックスハイライトを改善した。([PR #3803](https://github.com/WinMerge/winmerge/pull/3803))
+
+* 「自動的に最初の差異にスクロールする」オプションが有効の場合、マージ結果ペイン表示時に最初の未解決の差異の位置までスクロールするようにした。([PR #3773](https://github.com/WinMerge/winmerge/pull/3773))
+
+* 空のペインで使用する改行コード形式を、読み込んだファイルに合わせるようにした。([PR #3856](https://github.com/WinMerge/winmerge/pull/3856))
+
+#### テーブル比較
+
+* ヘッダーバーからファイルを開いた場合、テーブルウインドウが表示されないようにした。([PR #3858](https://github.com/WinMerge/winmerge/pull/3858))
+
+#### フォルダー比較
+
+* 不具合修正: フォルダー比較で並び順を変更した際、選択状態が項目に追従しない問題を修正した。([PR #3807](https://github.com/WinMerge/winmerge/pull/3807))
+
+* 不具合修正: プロジェクトファイルの読み込み時に、非表示項目の名前が正しく保持されない問題を修正した。([PR #3818](https://github.com/WinMerge/winmerge/pull/3818))
+
+* 不具合修正: 比較に時間がかかっているウィンドウを閉じる操作をキャンセルした場合の、「今後確認しない」の扱いを修正した。([PR #3824](https://github.com/WinMerge/winmerge/pull/3824))
+
+#### ファイルまたはフォルダーの選択ダイアログ
+
+* 不具合修正: ファイルまたはフォルダーの選択ダイアログを開いたとき、キャプションではなく実際のパスに基づくフォルダーを表示するようにした。([PR #3806](https://github.com/WinMerge/winmerge/pull/3806))
+
+* 不具合修正: URLで指定したファイルの比較に失敗する問題を修正した。([PR #3869](https://github.com/WinMerge/winmerge/pull/3869), [PR #3870](https://github.com/WinMerge/winmerge/pull/3870))
+
+* ウィンドウサイズ調整を簡素化した。([PR #3861](https://github.com/WinMerge/winmerge/pull/3861))
+
+* 比較の種類を切り替えるタブを追加した。([PR #3862](https://github.com/WinMerge/winmerge/pull/3862))
+
+#### パッチ生成
+
+* 「パッチの生成」ダイアログを改善した。([PR #3802](https://github.com/WinMerge/winmerge/pull/3802))
+
+* パッチファイルの生成時に、ファイル比較で使用した比較前処理プラグインと行合わせプラグインの設定を引き継ぐようにした。([PR #3839](https://github.com/WinMerge/winmerge/pull/3839))
+
+#### プラグイン
+
+* 不具合修正: プラグイン選択ウィンドウで、パイプラインに`|`が含まれているときにプラグイン名を選択しても、末尾に追加されない問題を修正した。([PR #3804](https://github.com/WinMerge/winmerge/pull/3804))
+
+* 行合わせ（Aligner）プラグインの種類を追加した。([PR #3777](https://github.com/WinMerge/winmerge/pull/3777))
+
+* AI エディタープラグインに MiniMax M4 の effort 設定を追加した。([PR #3808](https://github.com/WinMerge/winmerge/pull/3808))
+
+* Microsoft Office用プラグインのエラー表示を改善し、Officeの起動失敗時にエラー内容を表示するようにした。また、Officeがインストールされていない場合やショートカットのリンク先が見つからない場合のメッセージを分かりやすくした。([PR #3863](https://github.com/WinMerge/winmerge/pull/3863))
+
+* アクセント記号、空白、大文字・小文字、数字、全角・半角、ひらがな・カタカナの違いを無視するプラグインを追加した。
+
+#### コマンドライン
+
+* 表示フィルターを指定するコマンドラインオプション `-displayfilter` と `-fd` を追加した。([PR #3764](https://github.com/WinMerge/winmerge/pull/3764))
+
+* ログファイル出力用コマンドラインオプション`-log` と `-loglevel` を追加した。([PR #3854](https://github.com/WinMerge/winmerge/pull/3854))
+
+#### 翻訳
+
+* 各種翻訳（日本語、アラビア語、韓国語、イタリア語、ロシア語、ポルトガル語、繁体字中国語、スペイン語、フランス語、ドイツ語、簡体字中国語、トルコ語、ブラジルポルトガル語、ハンガリー語、オランダ語、チェコ語）を更新した。
+
+#### 内部処理
+
+* ShellExtensionをGitサブモジュールにし、ダウンロードURLを更新した。([PR #3775](https://github.com/WinMerge/winmerge/pull/3775))
+
+* Merge7zをGitサブモジュールにした。([PR #3774](https://github.com/WinMerge/winmerge/pull/3774))
+
+* re2c を 4.6.3 に更新した。
+
 ### 2026/11/29 2.16.60-jp-3
 
 #### 全般
